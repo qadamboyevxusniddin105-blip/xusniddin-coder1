@@ -6,10 +6,18 @@ import { JournalSection } from './components/JournalSection';
 import { ArticleDrawer } from './components/ArticleDrawer';
 import { HaqidaModal } from './components/InfoModals';
 import { Footer } from './components/Footer';
+import { MusicPage } from './components/MusicPage';
 import { Article, CategoryFilter } from './types';
 import { testFirebaseConnection } from './lib/firebase';
 import { BUILT_IN_POSTS, mergePosts, subscribePosts } from './lib/posts';
 import { recordView } from './lib/stats';
+
+type View = 'home' | 'music';
+
+const readView = (): View =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'music'
+    ? 'music'
+    : 'home';
 
 export default function App() {
   const [articles, setArticles] = useState<Article[]>(() => mergePosts([]));
@@ -99,12 +107,41 @@ export default function App() {
 
   // Modals & navigation state
   const [isHaqidaOpen, setIsHaqidaOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState<'Home' | 'Writing' | 'About'>('Home');
+  const [activeNav, setActiveNav] = useState<'Home' | 'Writing' | 'About' | 'Music'>(() =>
+    readView() === 'music' ? 'Music' : 'Home',
+  );
+  const [view, setView] = useState<View>(readView);
+
+  // ?view=music <-> page state, with browser back/forward support
+  useEffect(() => {
+    const onPop = () => {
+      const v = readView();
+      setView(v);
+      setActiveNav(v === 'music' ? 'Music' : 'Home');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const goToView = (v: View) => {
+    if (v === view) return;
+    const url = new URL(window.location.href);
+    if (v === 'music') url.searchParams.set('view', 'music');
+    else url.searchParams.delete('view');
+    window.history.pushState({}, '', url.toString());
+    setView(v);
+  };
+
+  const openMusic = () => {
+    goToView('music');
+    setActiveNav('Music');
+    window.scrollTo({ top: 0 });
+  };
 
   // Keep Home / Writing active pill synced with scroll position
   useEffect(() => {
     const handleScroll = () => {
-      if (isHaqidaOpen) return;
+      if (isHaqidaOpen || view === 'music') return;
       const writingEl = document.getElementById('yozuvlar-section');
       if (writingEl) {
         const rect = writingEl.getBoundingClientRect();
@@ -113,17 +150,25 @@ export default function App() {
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [isHaqidaOpen]);
+  }, [isHaqidaOpen, view]);
 
   // Navigation handlers
   const scrollToHome = () => {
+    const wasMusic = view === 'music';
+    goToView('home');
     setActiveNav('Home');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: wasMusic ? 'auto' : 'smooth' });
   };
 
   const scrollToYozuvlar = () => {
+    const wasMusic = view === 'music';
+    goToView('home');
     setActiveNav('Writing');
-    document.getElementById('yozuvlar-section')?.scrollIntoView({ behavior: 'smooth' });
+    // Wait a frame for the home view to render when coming from the music page
+    window.setTimeout(
+      () => document.getElementById('yozuvlar-section')?.scrollIntoView({ behavior: wasMusic ? 'auto' : 'smooth' }),
+      wasMusic ? 50 : 0,
+    );
   };
 
   const openHaqida = () => {
@@ -134,7 +179,9 @@ export default function App() {
   const closeHaqida = () => {
     setIsHaqidaOpen(false);
     const writingEl = document.getElementById('yozuvlar-section');
-    if (writingEl && writingEl.getBoundingClientRect().top <= 240) {
+    if (view === 'music') {
+      setActiveNav('Music');
+    } else if (writingEl && writingEl.getBoundingClientRect().top <= 240) {
       setActiveNav('Writing');
     } else {
       setActiveNav('Home');
@@ -169,25 +216,32 @@ export default function App() {
         onHomeClick={scrollToHome}
         onYozuvlarClick={scrollToYozuvlar}
         onHaqidaClick={openHaqida}
+        onMusicClick={openMusic}
         activeNav={activeNav}
         isDark={isDark}
         onToggleDark={toggleDarkMode}
       />
 
       <main className="flex-1">
-        {/* Sky Hero Banner */}
-        <HeroSection onExploreClick={scrollToYozuvlar} isDark={isDark} />
+        {view === 'music' ? (
+          <MusicPage isDark={isDark} />
+        ) : (
+          <>
+            {/* Sky Hero Banner */}
+            <HeroSection onExploreClick={scrollToYozuvlar} isDark={isDark} />
 
-        {/* Blog Content & Timeline Grid Section */}
-        <JournalSection
-          articles={articles}
-          selectedFilter={selectedFilter}
-          onSelectFilter={setSelectedFilter}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          onSelectArticle={(art) => setSelectedArticle(art)}
-          isDark={isDark}
-        />
+            {/* Blog Content & Timeline Grid Section */}
+            <JournalSection
+              articles={articles}
+              selectedFilter={selectedFilter}
+              onSelectFilter={setSelectedFilter}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onSelectArticle={(art) => setSelectedArticle(art)}
+              isDark={isDark}
+            />
+          </>
+        )}
       </main>
 
       {/* Clean Minimalist Footer */}
@@ -195,6 +249,7 @@ export default function App() {
         onHomeClick={scrollToHome}
         onYozuvlarClick={scrollToYozuvlar}
         onHaqidaClick={openHaqida}
+        onMusicClick={openMusic}
         isDark={isDark}
       />
 

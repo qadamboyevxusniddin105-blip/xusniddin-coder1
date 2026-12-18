@@ -19,6 +19,16 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Music page: songs and the page's title/subtitle
+    match /songs/{songId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /site/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Per-post view counters: anyone may add exactly one view at a time
     match /stats/{slug} {
       allow read: if isAdmin();

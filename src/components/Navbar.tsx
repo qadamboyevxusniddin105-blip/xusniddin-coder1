@@ -7,6 +7,7 @@ interface NavbarProps {
   onHomeClick?: () => void;
   onYozuvlarClick?: () => void;
   onHaqidaClick?: () => void;
+  onMusicClick?: () => void;
   activeNav?: string;
   isDark: boolean;
   onToggleDark: () => void;
@@ -16,6 +17,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onHomeClick,
   onYozuvlarClick,
   onHaqidaClick,
+  onMusicClick,
   activeNav = 'Writing',
   isDark,
   onToggleDark,
@@ -156,6 +158,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                 />
               )}
               Writing
+            </button>
+
+            <button
+              id="nav-link-music"
+              type="button"
+              onClick={onMusicClick}
+              className={`relative px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer rounded-full ${
+                activeNav === 'Music'
+                  ? isDark ? 'text-white font-semibold' : 'text-[#111111] font-semibold'
+                  : isDark ? 'text-zinc-400 hover:text-white' : 'text-zinc-600 hover:text-[#111111]'
+              }`}
+            >
+              {activeNav === 'Music' && (
+                <motion.div
+                  layoutId="active-pill"
+                  className={`absolute inset-0 rounded-full -z-10 ${
+                    isDark ? 'bg-zinc-800' : 'bg-zinc-200/70'
+                  }`}
+                  transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                />
+              )}
+              Music
             </button>
 
             {/* Chats -> direct link to Telegram @Monsterpmo */}
@@ -305,6 +329,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               Writing
+            </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={() => handleLinkClick(onMusicClick)}
+              className={`block w-full text-left py-2 text-base rounded-lg px-3 transition-colors cursor-pointer ${
+                activeNav === 'Music'
+                  ? isDark ? 'font-semibold text-[#E2F16D] bg-zinc-800/60' : 'font-semibold text-black bg-zinc-200/60'
+                  : isDark ? 'font-medium text-zinc-200 hover:bg-zinc-800' : 'font-medium text-zinc-800 hover:bg-zinc-100'
+              }`}
+            >
+              Music
             </motion.button>
             <motion.a
               whileTap={{ scale: 0.98 }}

@@ -8,7 +8,7 @@ import {
   signOut,
   User,
 } from 'firebase/auth';
-import { BarChart3, FileText, LogOut, MessageSquare, ExternalLink, Loader2 } from 'lucide-react';
+import { BarChart3, FileText, LogOut, MessageSquare, ExternalLink, Loader2, Music } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { isAdminEmail } from '../lib/adminConfig';
 import { mergePosts, StoredPost, subscribePosts } from '../lib/posts';
@@ -19,12 +19,14 @@ import { Button, Card, cx, errorText } from './ui';
 import { Dashboard } from './Dashboard';
 import { PostsPage } from './PostsPage';
 import { MessagesPage } from './MessagesPage';
+import { MusicAdmin } from './MusicAdmin';
 
-type Tab = 'dashboard' | 'posts' | 'messages';
+type Tab = 'dashboard' | 'posts' | 'music' | 'messages';
 
 const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: 'dashboard', label: 'Tahlil', icon: BarChart3 },
   { id: 'posts', label: 'Postlar', icon: FileText },
+  { id: 'music', label: 'Musiqa', icon: Music },
   { id: 'messages', label: 'Xabarlar', icon: MessageSquare },
 ];
 
@@ -195,13 +197,14 @@ const AdminShell: React.FC<{ user: User }> = ({ user }) => {
         {tab === 'posts' && (
           <PostsPage posts={posts} stats={stats} comments={comments} loading={remotePosts === null} />
         )}
+        {tab === 'music' && <MusicAdmin />}
         {tab === 'messages' && <MessagesPage posts={posts} comments={comments} />}
       </main>
 
       {/* Mobile bottom tab bar */}
       <nav
         aria-label="Bo'limlar"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-zinc-800 bg-[#0d1017]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-zinc-800 bg-[#0d1017]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
       >
         {TABS.map((t) => {
           const Icon = t.icon;

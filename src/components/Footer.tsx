@@ -7,6 +7,7 @@ interface FooterProps {
   onHomeClick: () => void;
   onYozuvlarClick: () => void;
   onHaqidaClick: () => void;
+  onMusicClick: () => void;
   isDark?: boolean;
 }
 
@@ -14,6 +15,7 @@ export const Footer: React.FC<FooterProps> = ({
   onHomeClick,
   onYozuvlarClick,
   onHaqidaClick,
+  onMusicClick,
   isDark = false,
 }) => {
   const scrollToTop = () => {
@@ -45,7 +47,7 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Center: Navigation */}
-        <div className="flex items-center space-x-6 text-xs font-medium">
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium">
           <button
             type="button"
             onClick={onHomeClick}
@@ -63,6 +65,15 @@ export const Footer: React.FC<FooterProps> = ({
             }`}
           >
             Writing
+          </button>
+          <button
+            type="button"
+            onClick={onMusicClick}
+            className={`transition-colors cursor-pointer ${
+              isDark ? 'hover:text-white' : 'hover:text-black'
+            }`}
+          >
+            Music
           </button>
           <a
             href="https://t.me/Monsterpmo"
