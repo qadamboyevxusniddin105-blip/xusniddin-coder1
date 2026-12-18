@@ -1,0 +1,69 @@
+export type CategoryFilter = 
+  | 'All'
+  | 'Personal'
+  | 'Web Development'
+  | '#life'
+  | '#thinking'
+  | '#philosophy'
+  | '#love'
+  | '#movies'
+  | '#coding'
+  | '#web'
+  | '#ai'
+  | '#music'
+  | '#psychology'
+  | '#science'
+  | '#school';
+
+export interface CodeBlock {
+  language: string;
+  filename?: string;
+  code: string;
+}
+
+export interface ArticleSection {
+  heading: string;
+  body: string[];
+  quote?: string;
+  codeSnippet?: CodeBlock;
+}
+
+export type PostLanguage = 'UZ' | 'EN' | 'RU';
+
+export interface LocalizedArticleContent {
+  title: string;
+  subtitle?: string;
+  readTime: string;
+  publishedDate: string;
+  summary: string;
+  leadParagraph?: string;
+  sections: ArticleSection[];
+  conclusion?: string;
+}
+
+export interface Article {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle?: string;
+  category: 'Personal' | 'Web Development';
+  tags: string[];
+  readTime: string; // e.g. "10 min read"
+  readTimeMinutes: number;
+  year: string;
+  month: string;
+  publishedDate: string; // e.g. "May 18, 2026"
+  isDarkTheme?: boolean;
+  cardGradient: string; // Tailwind background gradient class
+  summary: string;
+  author: {
+    name: string;
+    handle: string;
+    avatar?: string;
+  };
+  content: {
+    leadParagraph?: string;
+    sections: ArticleSection[];
+    conclusion?: string;
+  };
+}

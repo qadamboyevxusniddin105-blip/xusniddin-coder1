@@ -1,0 +1,38 @@
+{
+  "entities": {
+    "Comment": {
+      "title": "Comment",
+      "description": "A comment or question left by a site visitor on an article",
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "description": "ID of the article the comment belongs to"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the commenter"
+        },
+        "comment": {
+          "type": "string",
+          "description": "The comment or question text",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when comment was submitted"
+        }
+      },
+      "required": ["articleId", "email", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Collection of visitor comments and questions"
+    }
+  }
+}
