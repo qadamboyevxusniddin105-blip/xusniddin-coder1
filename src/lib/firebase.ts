@@ -1,7 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import {
   getFirestore,
+  connectFirestoreEmulator,
   collection,
   addDoc,
   query,
@@ -22,6 +23,13 @@ export const db =
     : getFirestore(app);
 
 export const auth = getAuth(app);
+
+// Local testing only: `VITE_USE_EMULATORS=true npm run dev` talks to the
+// Firebase emulators instead of the real project.
+if (import.meta.env.VITE_USE_EMULATORS === 'true') {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
 
 export enum OperationType {
   CREATE = 'create',

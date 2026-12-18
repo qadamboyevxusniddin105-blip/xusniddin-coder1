@@ -1,9 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Keep in sync with ADMIN_EMAILS in src/lib/adminConfig.ts
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['qadamboyevxusniddin105@gmail.com'];
+    }
+
     // Connection test endpoint
     match /test/connection {
       allow read: if true;
+    }
+
+    // Blog posts managed from the admin panel
+    match /posts/{slug} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Per-post view counters: anyone may add exactly one view at a time
+    match /stats/{slug} {
+      allow read: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['views', 'days'])
+                    && request.resource.data.views == 1;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'days'])
+                    && request.resource.data.views == resource.data.views + 1;
+      allow delete: if isAdmin();
     }
 
     // Visitor comments on articles
@@ -14,7 +37,8 @@ service cloud.firestore {
                     && request.resource.data.comment is string
                     && request.resource.data.comment.size() > 0
                     && request.resource.data.comment.size() <= 3000;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
   }
 }

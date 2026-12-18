@@ -6,22 +6,42 @@ import { JournalSection } from './components/JournalSection';
 import { ArticleDrawer } from './components/ArticleDrawer';
 import { HaqidaModal } from './components/InfoModals';
 import { Footer } from './components/Footer';
-import { ARTICLES_DATA } from './data/articles';
 import { Article, CategoryFilter } from './types';
 import { testFirebaseConnection } from './lib/firebase';
+import { BUILT_IN_POSTS, mergePosts, subscribePosts } from './lib/posts';
+import { recordView } from './lib/stats';
 
 export default function App() {
-  const [articles] = useState<Article[]>(ARTICLES_DATA);
-  const [selectedArticle, setSelectedArticle] = useState<Article | null>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const postSlug = params.get('post');
-      if (postSlug) {
-        return ARTICLES_DATA.find((a) => a.slug === postSlug || a.id === postSlug) ?? null;
-      }
-    }
-    return null;
-  });
+  const [articles, setArticles] = useState<Article[]>(() => mergePosts([]));
+  const [requestedSlug, setRequestedSlug] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('post') : null,
+  );
+  const [selectedArticle, setSelectedArticle] = useState<Article | null>(() =>
+    requestedSlug ? BUILT_IN_POSTS.find((a) => a.slug === requestedSlug || a.id === requestedSlug) ?? null : null,
+  );
+
+  // Live posts from Firestore (admin panel) merged over the bundled ones
+  useEffect(() => {
+    return subscribePosts(
+      (remote) => setArticles(mergePosts(remote)),
+      (err) => console.warn('Posts could not be loaded from Firestore:', err),
+    );
+  }, []);
+
+  // Keep the open article in sync with edits, and resolve ?post= links to new posts
+  useEffect(() => {
+    setSelectedArticle((current) => {
+      if (current) return articles.find((a) => a.slug === current.slug) ?? current;
+      if (requestedSlug) return articles.find((a) => a.slug === requestedSlug) ?? null;
+      return null;
+    });
+  }, [articles, requestedSlug]);
+
+  // Count a view whenever an article is opened
+  useEffect(() => {
+    if (selectedArticle) recordView(selectedArticle.slug);
+  }, [selectedArticle?.slug]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<CategoryFilter>('All');
 
@@ -184,7 +204,10 @@ export default function App() {
           <ArticleDrawer
             key="article-drawer"
             article={selectedArticle}
-            onClose={() => setSelectedArticle(null)}
+            onClose={() => {
+              setRequestedSlug(null);
+              setSelectedArticle(null);
+            }}
             onNavigateArticle={handleNavigateArticle}
             hasPrev={hasPrev}
             hasNext={hasNext}

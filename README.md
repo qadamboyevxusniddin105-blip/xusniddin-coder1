@@ -1,20 +1,41 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# xusniddin coder
 
-# Run and deploy your AI Studio app
+Shaxsiy blog: React + Vite + Tailwind, ma'lumotlar Firebase (Firestore) da.
 
-This contains everything you need to run your app locally.
+- Sayt: https://qadamboyevxusniddin105-blip.github.io/xusniddin-coder1/
+- Admin panel: https://qadamboyevxusniddin105-blip.github.io/xusniddin-coder1/admin.html
 
-View your app in AI Studio: https://ai.studio/apps/2da83722-ea7d-4eb9-82a6-f1633dce8e01
+`main` branchiga push qilinganda GitHub Actions saytni build qilib GitHub Pages'ga joylaydi.
 
-## Run Locally
+## Admin panel
 
-**Prerequisites:**  Node.js
+- **Tahlil** — kunlik ko'rishlar grafigi, eng ko'p o'qilgan postlar, so'nggi xabarlar.
+- **Postlar** — yangi post yozish (EN / UZ / RU), tahrirlash, qoralama qilish, o'chirish.
+- **Xabarlar** — o'quvchilar qoldirgan fikrlar: qidirish, email orqali javob yozish, o'chirish.
 
+Kirish Google akkaunt orqali. Ruxsat berilgan akkaunt `src/lib/adminConfig.ts` va
+`firestore.rules` dagi `isAdmin()` da yozilgan — ikkalasini birga o'zgartiring.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+### Bir martalik Firebase sozlamalari
+
+[Firebase Console](https://console.firebase.google.com/) → `starry-spirit-lhh41` loyihasi:
+
+1. **Firestore Database** → `ai-studio-xusniddincoder-…` bazasi → **Rules** →
+   `firestore.rules` faylidagi matnni joylang → **Publish**.
+2. **Authentication** → **Sign-in method** → **Google** → yoqing.
+3. **Authentication** → **Settings** → **Authorized domains** →
+   `qadamboyevxusniddin105-blip.github.io` ni qo'shing.
+
+## Lokal ishga tushirish
+
+```bash
+npm install
+npm run dev
+```
+
+Firebase emulyatorlari bilan sinash (Java 21 va `firebase-tools@14` kerak):
+
+```bash
+firebase emulators:start --only firestore,auth --project starry-spirit-lhh41
+VITE_USE_EMULATORS=true npm run dev
+```

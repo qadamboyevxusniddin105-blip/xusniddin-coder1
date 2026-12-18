@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Article, CategoryFilter, PostLanguage } from '../types';
 import { CATEGORY_PILLS } from '../data/articles';
-import { ARTICLE_TRANSLATIONS } from '../data/articleTranslations';
+import { getTranslation } from '../lib/posts';
 import { ArticleCard } from './ArticleCard';
 
 interface JournalSectionProps {
@@ -46,8 +46,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
 
     return articles.filter((article) => {
       if (q !== '') {
-        const tr = ARTICLE_TRANSLATIONS[article.slug];
-        const langs: PostLanguage[] = ['EN', 'UZ', 'RU'];
+        const langs: PostLanguage[] = ['UZ', 'RU'];
         const matchesBase =
           article.title.toLowerCase().includes(q) ||
           (article.subtitle?.toLowerCase().includes(q) ?? false) ||
@@ -55,9 +54,8 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
           article.tags.some((t) => t.toLowerCase().includes(q));
 
         const matchesTranslations =
-          tr &&
           langs.some((lang) => {
-            const loc = tr[lang];
+            const loc = getTranslation(article, lang);
             if (!loc) return false;
             return (
               loc.title.toLowerCase().includes(q) ||

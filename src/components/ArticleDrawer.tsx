@@ -22,7 +22,8 @@ import {
 } from '../lib/firebase';
 import { copyTextSafely } from '../lib/clipboard';
 import { LanguageSwitch } from './LanguageSwitch';
-import { ARTICLE_TRANSLATIONS, DRAWER_UI_STRINGS } from '../data/articleTranslations';
+import { DRAWER_UI_STRINGS } from '../data/articleTranslations';
+import { getTranslation } from '../lib/posts';
 import { CoderLogo } from './CoderLogo';
 
 interface ArticleDrawerProps {
@@ -191,7 +192,7 @@ export const ArticleDrawer: React.FC<ArticleDrawerProps> = ({
   };
 
   // Localized article data and UI strings
-  const localizedData = ARTICLE_TRANSLATIONS[article.slug]?.[currentLang] || null;
+  const localizedData = getTranslation(article, currentLang);
   const displayTitle = localizedData?.title || article.title;
   const displaySubtitle =
     localizedData?.subtitle !== undefined ? localizedData.subtitle : article.subtitle;

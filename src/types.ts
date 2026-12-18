@@ -66,4 +66,12 @@ export interface Article {
     sections: ArticleSection[];
     conclusion?: string;
   };
+  /** Per-language overrides saved from the admin panel (UZ / RU). */
+  translations?: Partial<Record<PostLanguage, LocalizedArticleContent>>;
+  /** false = draft, only visible in the admin panel. Missing means published. */
+  published?: boolean;
+  /** ISO date (YYYY-MM-DD) used for ordering. */
+  sortDate?: string;
+  /** true when the post comes from the bundled data and was never saved remotely. */
+  isBuiltIn?: boolean;
 }
