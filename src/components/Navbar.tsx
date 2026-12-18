@@ -33,11 +33,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnDesktop = () => {
+      if (window.innerWidth >= 768) setMobileMenuOpen(false);
+    };
+    window.addEventListener('resize', closeOnDesktop);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('resize', closeOnDesktop);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [mobileMenuOpen]);
 
   const handleLinkClick = (action?: () => void) => {
@@ -50,6 +60,21 @@ export const Navbar: React.FC<NavbarProps> = ({
   const hasSolidBackdrop = scrolled || mobileMenuOpen;
 
   return (
+    <>
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            key="mobile-menu-backdrop"
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setMobileMenuOpen(false)}
+            className="md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+          />
+        )}
+      </AnimatePresence>
     <motion.header
       initial={{ y: -30, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
@@ -57,12 +82,16 @@ export const Navbar: React.FC<NavbarProps> = ({
       className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
         hasSolidBackdrop
           ? isDark
-            ? 'bg-[#0d1017]/95 backdrop-blur-md border-b border-zinc-800/80 shadow-lg py-3'
-            : 'bg-[#F9F9FB]/95 backdrop-blur-md border-b border-zinc-200/80 shadow-xs py-3'
-          : 'bg-transparent py-4 sm:py-5'
+            ? 'bg-[#0d1017]/95 backdrop-blur-md border-b border-zinc-800/80 shadow-lg'
+            : 'bg-[#F9F9FB]/95 backdrop-blur-md border-b border-zinc-200/80 shadow-xs'
+          : 'bg-transparent border-b border-transparent'
       }`}
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 flex items-center justify-between">
+      <div
+        className={`max-w-6xl mx-auto px-4 sm:px-8 flex items-center justify-between transition-[padding] duration-300 ${
+          hasSolidBackdrop ? 'py-3' : 'py-4 sm:py-5'
+        }`}
+      >
         {/* Left: Minimalist logo name "xusniddin coder" */}
         <motion.button
           id="logo-brand-button"
@@ -244,14 +273,13 @@ export const Navbar: React.FC<NavbarProps> = ({
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
+            key="mobile-menu-panel"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25, ease: 'easeInOut' }}
-            className={`md:hidden border-b px-6 py-4 space-y-2 shadow-lg overflow-hidden ${
-              isDark 
-                ? 'bg-[#0d1017] border-zinc-800' 
-                : 'bg-[#F9F9FB] border-zinc-200'
+            className={`md:hidden px-6 pb-4 pt-1 space-y-2 overflow-hidden ${
+              isDark ? 'bg-[#0d1017]' : 'bg-[#F9F9FB]'
             }`}
           >
             <motion.button
@@ -307,5 +335,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
       </AnimatePresence>
     </motion.header>
+    </>
   );
 };
