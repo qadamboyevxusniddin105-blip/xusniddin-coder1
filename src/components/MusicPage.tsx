@@ -418,81 +418,81 @@ const NowPlaying: React.FC<NowPlayingProps> = ({
   const note =
     status === 'unavailable' ? 'No audio for this song' : loading ? 'Loading…' : isPreview ? '30s preview' : null;
 
+  const timeCls = `shrink-0 font-mono-code text-[11px] tabular-nums ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`;
+
   return (
     <div
-      className={`mt-4 flex items-center gap-3 rounded-2xl border p-2.5 pr-3 sm:gap-4 sm:p-3 ${
+      className={`mt-4 rounded-2xl border p-3 sm:p-4 ${
         isDark ? 'border-zinc-800 bg-zinc-900/80' : 'border-zinc-200 bg-white/80'
       } backdrop-blur`}
       aria-label="Player"
     >
-      <img src={song.cover} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover sm:h-14 sm:w-14" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <p className={`truncate text-sm font-semibold ${isDark ? 'text-white' : 'text-[#111111]'}`}>{song.title}</p>
-          {note && (
-            <span className={`hidden shrink-0 font-mono-code text-[10px] uppercase tracking-wider sm:inline ${status === 'unavailable' ? 'text-amber-500' : isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
-              {note}
-            </span>
-          )}
+      {/* Song + controls */}
+      <div className="flex items-center gap-2.5 sm:gap-4">
+        <img src={song.cover} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover sm:h-14 sm:w-14" />
+        <div className="min-w-0 flex-1">
+          <p className={`truncate text-sm font-semibold sm:text-base ${isDark ? 'text-white' : 'text-[#111111]'}`}>{song.title}</p>
+          <p className={`truncate text-xs sm:text-sm ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+            {song.artist}
+            {note && <span className={status === 'unavailable' ? 'text-amber-500' : ''}> · {note}</span>}
+          </p>
         </div>
-        <p className={`truncate text-xs ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
-          {song.artist}
-          {note && <span className={`sm:hidden ${status === 'unavailable' ? 'text-amber-500' : ''}`}> · {note}</span>}
-        </p>
-        <div className="mt-1.5 flex items-center gap-2">
-          <span className={`w-8 shrink-0 font-mono-code text-[10px] tabular-nums ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{formatTime(time.cur)}</span>
-          <input
-            type="range"
-            min={0}
-            max={time.dur || 1}
-            step={0.1}
-            value={Math.min(time.cur, time.dur || 1)}
-            disabled={!time.dur}
-            onChange={(e) => onSeek(Number(e.target.value))}
-            aria-label="Seek"
-            className={`music-seek h-1 flex-1 cursor-pointer appearance-none rounded-full disabled:cursor-default ${isDark ? 'text-[#E2F16D]' : 'text-[#111111]'}`}
-            style={{
-              background: `linear-gradient(to right, ${isDark ? '#E2F16D' : '#111111'} ${pct}%, ${isDark ? '#3f3f46' : '#e4e4e7'} ${pct}%)`,
-            }}
-          />
-          <span className={`w-8 shrink-0 text-right font-mono-code text-[10px] tabular-nums ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{formatTime(time.dur)}</span>
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <button type="button" onClick={onPrev} aria-label="Previous song" className={`rounded-full p-1.5 cursor-pointer sm:p-2 ${ghost}`}>
+            <SkipBack className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={wantPlay ? 'Pause' : 'Play'}
+            className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full cursor-pointer transition-transform active:scale-95 ${
+              isDark ? 'bg-[#E2F16D] text-[#111111]' : 'bg-[#111111] text-white'
+            }`}
+          >
+            {loading ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : wantPlay ? (
+              <Pause className="h-5 w-5" fill="currentColor" />
+            ) : (
+              <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
+            )}
+          </button>
+          <button type="button" onClick={onNext} aria-label="Next song" className={`rounded-full p-1.5 cursor-pointer sm:p-2 ${ghost}`}>
+            <SkipForward className="h-5 w-5" />
+          </button>
+          {song.url && (
+            <a
+              href={song.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open full song"
+              title="Open full song"
+              className={`hidden rounded-full p-2 sm:block ${ghost}`}
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          )}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-        <button type="button" onClick={onPrev} aria-label="Previous song" className={`hidden rounded-full p-2 cursor-pointer sm:block ${ghost}`}>
-          <SkipBack className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={wantPlay ? 'Pause' : 'Play'}
-          className={`flex h-11 w-11 items-center justify-center rounded-full cursor-pointer transition-transform active:scale-95 ${
-            isDark ? 'bg-[#E2F16D] text-[#111111]' : 'bg-[#111111] text-white'
-          }`}
-        >
-          {loading ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
-          ) : wantPlay ? (
-            <Pause className="h-5 w-5" fill="currentColor" />
-          ) : (
-            <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
-          )}
-        </button>
-        <button type="button" onClick={onNext} aria-label="Next song" className={`rounded-full p-2 cursor-pointer ${ghost}`}>
-          <SkipForward className="h-4 w-4" />
-        </button>
-        {song.url && (
-          <a
-            href={song.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Open full song"
-            title="Open full song"
-            className={`hidden rounded-full p-2 sm:block ${ghost}`}
-          >
-            <ExternalLink className="h-4 w-4" />
-          </a>
-        )}
+
+      {/* Progress: its own full-width row so nothing overlaps on phones */}
+      <div className="mt-3 flex items-center gap-3">
+        <span className={timeCls}>{formatTime(time.cur)}</span>
+        <input
+          type="range"
+          min={0}
+          max={time.dur || 1}
+          step={0.1}
+          value={Math.min(time.cur, time.dur || 1)}
+          disabled={!time.dur}
+          onChange={(e) => onSeek(Number(e.target.value))}
+          aria-label="Seek"
+          className={`music-seek h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full disabled:cursor-default ${isDark ? 'text-[#E2F16D]' : 'text-[#111111]'}`}
+          style={{
+            background: `linear-gradient(to right, ${isDark ? '#E2F16D' : '#111111'} ${pct}%, ${isDark ? '#3f3f46' : '#e4e4e7'} ${pct}%)`,
+          }}
+        />
+        <span className={timeCls}>{formatTime(time.dur)}</span>
       </div>
     </div>
   );
