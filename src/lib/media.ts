@@ -31,10 +31,13 @@ function loadImage(file: File): Promise<HTMLImageElement> {
 }
 
 /** Resize to at most MAX_SIDE px and re-encode until it fits MAX_BYTES. */
-export async function compressImage(file: File): Promise<{ dataUrl: string; width: number; height: number }> {
+export async function compressImage(
+  file: File,
+  maxSide = MAX_SIDE,
+): Promise<{ dataUrl: string; width: number; height: number }> {
   if (!file.type.startsWith('image/')) throw new Error('Faqat rasm fayllarini yuklash mumkin.');
   const img = await loadImage(file);
-  let scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  let scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Brauzer rasmni qayta ishlay olmadi.');
@@ -59,8 +62,8 @@ export async function compressImage(file: File): Promise<{ dataUrl: string; widt
 }
 
 /** Compress and save an image; returns the "media:<id>" reference. */
-export async function uploadImage(file: File): Promise<string> {
-  const { dataUrl, width, height } = await compressImage(file);
+export async function uploadImage(file: File, maxSide = MAX_SIDE): Promise<string> {
+  const { dataUrl, width, height } = await compressImage(file, maxSide);
   const id = `${MEDIA_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   await setDoc(doc(db, MEDIA_COLLECTION, id), {
     data: dataUrl,

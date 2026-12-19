@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, Loader2, Music2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, ImagePlus, Loader2, Music2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MusicSettings,
@@ -13,6 +13,8 @@ import {
   subscribeMusicSettings,
   subscribeSongs,
 } from '../lib/music';
+import { uploadImage } from '../lib/media';
+import { useImageSrc } from '../components/PostImage';
 import { MAX_AUDIO_MB, deleteAudio, isAudioRef, uploadAudio } from '../lib/audio';
 import { Badge, Button, Card, Empty, Field, errorText, inputCls } from './ui';
 
@@ -31,6 +33,18 @@ function audioKind(audio?: string): { label: string; tone: 'green' | 'sky' | 'zi
   return { label: 'Havola', tone: 'green' };
 }
 
+/** Cover thumbnail; resolves covers uploaded from the admin ("media:…"). */
+const Cover: React.FC<{ src: string; className: string }> = ({ src, className }) => {
+  const { url } = useImageSrc(src || undefined);
+  return url ? (
+    <img src={url} alt="" className={`${className} object-cover`} />
+  ) : (
+    <div className={`${className} flex items-center justify-center bg-zinc-800 text-zinc-600`}>
+      <Music2 className="h-1/3 w-1/3" />
+    </div>
+  );
+};
+
 /** Remove an uploaded file's pieces; failures only leave unused data behind. */
 const dropAudio = (ref?: string) => (ref && isAudioRef(ref) ? deleteAudio(ref).catch(() => {}) : Promise.resolve());
 
@@ -42,6 +56,7 @@ export const MusicAdmin: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [upload, setUpload] = useState<number | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SongSearchResult[] | null>(null);
@@ -116,7 +131,7 @@ export const MusicAdmin: React.FC = () => {
   const saveDraft = () => {
     if (!draft) return;
     if (!draft.title.trim() || !draft.cover.trim()) {
-      setError("Qo'shiq nomi va muqova rasmi havolasi kerak.");
+      setError(!draft.title.trim() ? "Qo'shiq nomini yozing." : "Musiqa rasmini qo'shing.");
       return;
     }
     const existing = songs?.find((s) => s.id === draft.id);
@@ -125,6 +140,21 @@ export const MusicAdmin: React.FC = () => {
       if (existing?.audio && existing.audio !== draft.audio) await dropAudio(existing.audio);
       setDraft(null);
     });
+  };
+
+  const onCoverFile = async (file: File | undefined) => {
+    if (!file) return;
+    setError('');
+    setCoverBusy(true);
+    try {
+      // 800 px is plenty for a card; keeps the saved image small
+      const ref = await uploadImage(file, 800);
+      setDraft((d) => (d ? { ...d, cover: ref } : d));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setCoverBusy(false);
+    }
   };
 
   const onAudioFile = async (file: File | undefined) => {
@@ -241,12 +271,48 @@ export const MusicAdmin: React.FC = () => {
             <Field label="Ijrochi">
               <input className={inputCls} value={draft.artist} onChange={(e) => setDraft({ ...draft, artist: e.target.value })} />
             </Field>
-            <Field label="Muqova rasmi havolasi *" hint="Kvadrat rasm havolasi (https://...jpg)">
-              <input className={inputCls} value={draft.cover} onChange={(e) => setDraft({ ...draft, cover: e.target.value })} placeholder="https://" />
-            </Field>
-            <Field label="Tashqi havola" hint="Spotify, YouTube yoki Apple Music. Pleyerdagi ↗ tugmasi ochadi">
-              <input className={inputCls} value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} placeholder="https://" />
-            </Field>
+          </div>
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-zinc-300">Musiqa rasmi *</span>
+            <div className="flex items-center gap-4">
+              <label
+                className={`relative block h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-dashed border-zinc-700 ${coverBusy ? '' : 'cursor-pointer hover:border-zinc-500'}`}
+                aria-label="Musiqa rasmini tanlash"
+              >
+                {draft.cover ? (
+                  <Cover src={draft.cover} className="h-full w-full" />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center text-zinc-500">
+                    <ImagePlus className="h-7 w-7" />
+                  </span>
+                )}
+                {coverBusy && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/60">
+                    <Loader2 className="h-6 w-6 animate-spin text-white" />
+                  </span>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={coverBusy}
+                  onChange={(e) => {
+                    onCoverFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <div className="space-y-2">
+                <p className="text-[11px] leading-relaxed text-zinc-500">
+                  Telefon yoki kompyuterdan rasm tanlang. Kvadrat rasm eng chiroyli chiqadi.
+                </p>
+                {draft.cover && (
+                  <Button size="sm" variant="danger" onClick={() => setDraft({ ...draft, cover: '' })} disabled={coverBusy}>
+                    Rasmni olib tashlash
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
           <div className="space-y-2 rounded-xl border border-zinc-800 p-3">
             <div className="flex items-center justify-between gap-2">
@@ -294,8 +360,7 @@ export const MusicAdmin: React.FC = () => {
             )}
           </div>
           <div className="flex items-center gap-3">
-            {draft.cover.trim() && <img src={draft.cover} alt="" className="h-14 w-14 rounded-lg object-cover" />}
-            <Button variant="primary" onClick={saveDraft} disabled={busy === 'draft' || upload !== null}>
+            <Button variant="primary" onClick={saveDraft} disabled={busy === 'draft' || upload !== null || coverBusy}>
               {busy === 'draft' ? 'Saqlanmoqda...' : 'Saqlash'}
             </Button>
           </div>
@@ -319,7 +384,7 @@ export const MusicAdmin: React.FC = () => {
             {songs.map((s, i) => (
               <li key={s.id} className="flex items-center gap-3 px-4 py-3">
                 <span className="w-5 shrink-0 text-right text-xs tabular-nums text-zinc-600">{i + 1}</span>
-                <img src={s.cover} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                <Cover src={s.cover} className="h-11 w-11 shrink-0 rounded-lg" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-zinc-100">{s.title}</p>
                   <p className="truncate text-xs text-zinc-500">{s.artist}</p>

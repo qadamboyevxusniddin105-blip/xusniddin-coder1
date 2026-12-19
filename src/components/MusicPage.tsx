@@ -9,6 +9,7 @@ import {
   subscribeSongs,
 } from '../lib/music';
 import { isAudioRef, resolveAudio } from '../lib/audio';
+import { isMediaRef, resolveImageSrc } from '../lib/media';
 
 interface Props {
   isDark: boolean;
@@ -258,11 +259,18 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setLoadError(true), 10000);
+    let latest = 0;
     const u1 = subscribeSongs(
-      (s) => {
+      (list) => {
         window.clearTimeout(timeout);
         setLoadError(false);
-        setSongs(s);
+        // Covers uploaded in the admin are stored as "media:<id>": turn them into image data
+        const run = ++latest;
+        Promise.all(
+          list.map(async (song) =>
+            isMediaRef(song.cover) ? { ...song, cover: await resolveImageSrc(song.cover).catch(() => '') } : song,
+          ),
+        ).then((resolved) => run === latest && setSongs(resolved));
       },
       () => setLoadError(true),
     );
