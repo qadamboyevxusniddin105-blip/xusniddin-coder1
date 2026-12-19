@@ -139,3 +139,89 @@ html.dark * {
 @media (prefers-reduced-motion: reduce) {
   .music-eq-bar { animation: none; height: 70%; }
 }
+
+/* Hero: 3D extruded title */
+.hero3d-title,
+.hero3d-word,
+.hero3d-letter,
+.hero3d-hover,
+.hero3d-wave {
+  transform-style: preserve-3d;
+}
+.hero3d-word,
+.hero3d-letter,
+.hero3d-hover,
+.hero3d-wave {
+  display: inline-block;
+}
+.hero3d-wave {
+  position: relative;
+  animation: hero3d-wave 3.6s ease-in-out infinite;
+}
+.hero3d-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.hero3d-layer::before {
+  content: attr(data-ch);
+}
+.hero3d-face {
+  position: relative;
+  display: inline-block;
+}
+.hero3d-hover {
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.hero3d-letter:hover .hero3d-hover {
+  transform: translateZ(0.35em) translateY(-0.08em) rotateX(-18deg) rotateY(10deg);
+}
+@keyframes hero3d-wave {
+  0%, 60%, 100% { transform: translateZ(0) rotateX(0deg); }
+  30% { transform: translateZ(0.16em) rotateX(-12deg); }
+}
+.hero3d-pill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.75) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: hero3d-shine 4.5s ease-in-out 1.8s infinite;
+}
+@keyframes hero3d-shine {
+  0% { transform: translateX(-120%); }
+  35%, 100% { transform: translateX(120%); }
+}
+.hero3d-sparkle {
+  animation: hero3d-sparkle 2.4s ease-in-out infinite;
+}
+@keyframes hero3d-sparkle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(20deg) scale(1.2); }
+}
+.hero3d-arrow {
+  display: inline-block;
+  animation: hero3d-arrow 1.6s ease-in-out infinite;
+}
+@keyframes hero3d-arrow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+.hero3d-cloud {
+  animation: hero3d-cloud 14s ease-in-out infinite alternate;
+}
+.hero3d-cloud-2 {
+  animation-duration: 18s;
+  animation-direction: alternate-reverse;
+}
+@keyframes hero3d-cloud {
+  from { transform: translate3d(-30px, 0, 0); }
+  to { transform: translate3d(40px, 20px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero3d-wave,
+  .hero3d-pill::after,
+  .hero3d-cloud { animation: none; }
+  .hero3d-hover { transition: none; }
+}
