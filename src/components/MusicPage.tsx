@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { ExternalLink, Loader2, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MusicSettings,
   Song,
+  findPreview,
   subscribeMusicSettings,
   subscribeSongs,
 } from '../lib/music';
+import { isAudioRef, resolveAudio } from '../lib/audio';
 
 interface Props {
   isDark: boolean;
@@ -61,12 +63,198 @@ function preloadCovers(urls: string[], onProgress: (p: number) => void): Promise
   ).then(() => undefined);
 }
 
+/** A tiny silent WAV, played inside the tap so iOS lets us start audio later. */
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+
+interface Source {
+  url: string;
+  /** Short preview clip rather than the full song */
+  preview: boolean;
+}
+
+const sourceCache = new Map<string, Promise<Source | null>>();
+const isPreviewUrl = (u: string) => /(^|\.)itunes\.apple\.com\/|mzstatic\.com\//i.test(u);
+
+/** Where to play a song from: uploaded file, admin link, or an iTunes preview found by name. */
+function sourceFor(song: Song): Promise<Source | null> {
+  const key = `${song.id}|${song.audio ?? ''}|${song.title}|${song.artist}`;
+  let p = sourceCache.get(key);
+  if (!p) {
+    p = (async () => {
+      if (song.audio) {
+        if (isAudioRef(song.audio)) return { url: await resolveAudio(song.audio), preview: false };
+        return { url: song.audio, preview: isPreviewUrl(song.audio) };
+      }
+      const preview = await findPreview(song);
+      return preview ? { url: preview, preview: true } : null;
+    })();
+    p.catch(() => sourceCache.delete(key));
+    sourceCache.set(key, p);
+  }
+  return p.catch(() => null);
+}
+
+/** Sources that are cheap to look up ahead of a tap (no big download). */
+const isLight = (song: Song) => !song.audio || !isAudioRef(song.audio);
+
+const formatTime = (sec: number) => {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  return `${m}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+};
+
+type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'unavailable';
+
+export interface StageApi {
+  spinBy: (cards: number) => void;
+}
+
 export const MusicPage: React.FC<Props> = ({ isDark }) => {
   const [songs, setSongs] = useState<Song[] | null>(null);
   const [settings, setSettings] = useState<MusicSettings>(DEFAULT_MUSIC_SETTINGS);
   const [loadError, setLoadError] = useState(false);
   const [runId, setRunId] = useState(0);
   const [loaded, setLoaded] = useState(false);
+
+  // ---- Player ----
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const stageApi = useRef<StageApi | null>(null);
+  const [front, setFront] = useState<Song | null>(null);
+  const [wantPlay, setWantPlay] = useState(false);
+  const [status, setStatus] = useState<PlayerStatus>('idle');
+  const [isPreview, setIsPreview] = useState(false);
+  const [time, setTime] = useState({ cur: 0, dur: 0 });
+  const loadedId = useRef<string | null>(null);
+  const skips = useRef(0);
+  const wantPlayRef = useRef(wantPlay);
+  wantPlayRef.current = wantPlay;
+
+  // Follow the card in front: load its audio, and keep playing if we were
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a || !front) return;
+    let cancelled = false;
+    const song = front;
+    const timer = window.setTimeout(async () => {
+      if (!wantPlay) {
+        if (!a.paused) a.pause();
+        if (loadedId.current === song.id) return;
+        setTime({ cur: 0, dur: 0 });
+        if (!isLight(song)) {
+          setStatus('idle');
+          setIsPreview(false);
+          return;
+        }
+        const src = await sourceFor(song);
+        if (cancelled) return;
+        if (!src) {
+          setStatus('unavailable');
+          return;
+        }
+        a.src = src.url;
+        loadedId.current = song.id;
+        setIsPreview(src.preview);
+        setStatus('paused');
+        return;
+      }
+      if (loadedId.current !== song.id) {
+        setStatus('loading');
+        setTime({ cur: 0, dur: 0 });
+        const src = await sourceFor(song);
+        if (cancelled) return;
+        if (!src) {
+          setStatus('unavailable');
+          // Move on to the next song that can play, but never loop forever
+          if (songs && songs.length > 1 && skips.current < songs.length) {
+            skips.current += 1;
+            window.setTimeout(() => wantPlayRef.current && stageApi.current?.spinBy(1), 900);
+          } else {
+            setWantPlay(false);
+          }
+          return;
+        }
+        a.src = src.url;
+        loadedId.current = song.id;
+        setIsPreview(src.preview);
+      }
+      try {
+        await a.play();
+      } catch {
+        if (!cancelled) {
+          setWantPlay(false);
+          setStatus('paused');
+        }
+      }
+    }, wantPlay ? 250 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [front?.id, front?.audio, wantPlay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const togglePlay = useCallback(() => {
+    const a = audioRef.current;
+    if (!a || !front) return;
+    if (wantPlayRef.current) {
+      a.pause();
+      setWantPlay(false);
+      return;
+    }
+    skips.current = 0;
+    // Start playback inside the tap itself; mobile browsers only allow sound from a gesture
+    if (loadedId.current === front.id && a.src) {
+      a.play().catch(() => {});
+    } else {
+      loadedId.current = null;
+      a.src = SILENT_WAV;
+      a.play().catch(() => {});
+    }
+    setWantPlay(true);
+  }, [front]);
+
+  const next = useCallback(() => stageApi.current?.spinBy(1), []);
+  const prev = useCallback(() => {
+    const a = audioRef.current;
+    if (a && a.currentTime > 3 && wantPlayRef.current) a.currentTime = 0;
+    else stageApi.current?.spinBy(-1);
+  }, []);
+
+  const onEnded = () => {
+    if (!songs || songs.length <= 1) {
+      const a = audioRef.current;
+      if (a) {
+        a.currentTime = 0;
+        a.play().catch(() => setWantPlay(false));
+      }
+      return;
+    }
+    next();
+  };
+
+  // Lock screen / headphone controls
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !front) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: front.title,
+      artist: front.artist,
+      artwork: [{ src: front.cover, sizes: '600x600' }],
+    });
+    const set = (action: MediaSessionAction, fn: (() => void) | null) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, fn);
+      } catch {
+        /* unsupported action */
+      }
+    };
+    set('play', () => !wantPlayRef.current && togglePlay());
+    set('pause', () => wantPlayRef.current && togglePlay());
+    set('nexttrack', next);
+    set('previoustrack', prev);
+  }, [front, togglePlay, next, prev]);
+
+  // Stop the music when leaving the page
+  useEffect(() => () => audioRef.current?.pause(), []);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setLoadError(true), 10000);
@@ -99,6 +287,8 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
   );
 
   const replay = () => {
+    audioRef.current?.pause();
+    setWantPlay(false);
     setLoaded(false);
     setRunId((n) => n + 1);
   };
@@ -133,7 +323,52 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
         failed={loadError && songs === null}
         isDark={isDark}
         onLoaded={() => setLoaded(true)}
+        onFront={setFront}
+        apiRef={stageApi}
+        playing={wantPlay && status === 'playing'}
+        holdAutoAdvance={wantPlay}
+        onTogglePlay={togglePlay}
       />
+
+      <audio
+        ref={audioRef}
+        preload="none"
+        onPlaying={() => {
+          if (audioRef.current?.src === SILENT_WAV) return;
+          skips.current = 0;
+          setStatus('playing');
+        }}
+        onPause={() => setStatus((s) => (s === 'playing' ? 'paused' : s))}
+        onWaiting={() => wantPlayRef.current && setStatus('loading')}
+        onEnded={() => audioRef.current?.src !== SILENT_WAV && onEnded()}
+        onTimeUpdate={(e) => setTime({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })}
+        onLoadedMetadata={(e) => setTime({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })}
+        onError={() => {
+          const a = audioRef.current;
+          if (!a || !a.src || a.src === SILENT_WAV || !wantPlayRef.current) return;
+          loadedId.current = null;
+          setStatus('unavailable');
+          setWantPlay(false);
+        }}
+      />
+
+      {loaded && front && (
+        <NowPlaying
+          song={front}
+          status={status}
+          wantPlay={wantPlay}
+          isPreview={isPreview}
+          time={time}
+          isDark={isDark}
+          onToggle={togglePlay}
+          onPrev={prev}
+          onNext={next}
+          onSeek={(t) => {
+            const a = audioRef.current;
+            if (a && Number.isFinite(t)) a.currentTime = t;
+          }}
+        />
+      )}
 
       {/* Description + stats */}
       <div className="mt-6 sm:mt-8 grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -158,6 +393,108 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
         </ul>
       )}
     </section>
+  );
+};
+
+interface NowPlayingProps {
+  song: Song;
+  status: PlayerStatus;
+  wantPlay: boolean;
+  isPreview: boolean;
+  time: { cur: number; dur: number };
+  isDark: boolean;
+  onToggle: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onSeek: (t: number) => void;
+}
+
+const NowPlaying: React.FC<NowPlayingProps> = ({
+  song, status, wantPlay, isPreview, time, isDark, onToggle, onPrev, onNext, onSeek,
+}) => {
+  const loading = wantPlay && status === 'loading';
+  const pct = time.dur > 0 ? (time.cur / time.dur) * 100 : 0;
+  const ghost = isDark ? 'text-zinc-300 hover:bg-white/10 hover:text-white' : 'text-zinc-600 hover:bg-black/5 hover:text-black';
+  const note =
+    status === 'unavailable' ? 'No audio for this song' : loading ? 'Loading…' : isPreview ? '30s preview' : null;
+
+  return (
+    <div
+      className={`mt-4 flex items-center gap-3 rounded-2xl border p-2.5 pr-3 sm:gap-4 sm:p-3 ${
+        isDark ? 'border-zinc-800 bg-zinc-900/80' : 'border-zinc-200 bg-white/80'
+      } backdrop-blur`}
+      aria-label="Player"
+    >
+      <img src={song.cover} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover sm:h-14 sm:w-14" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <p className={`truncate text-sm font-semibold ${isDark ? 'text-white' : 'text-[#111111]'}`}>{song.title}</p>
+          {note && (
+            <span className={`hidden shrink-0 font-mono-code text-[10px] uppercase tracking-wider sm:inline ${status === 'unavailable' ? 'text-amber-500' : isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+              {note}
+            </span>
+          )}
+        </div>
+        <p className={`truncate text-xs ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+          {song.artist}
+          {note && <span className={`sm:hidden ${status === 'unavailable' ? 'text-amber-500' : ''}`}> · {note}</span>}
+        </p>
+        <div className="mt-1.5 flex items-center gap-2">
+          <span className={`w-8 shrink-0 font-mono-code text-[10px] tabular-nums ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{formatTime(time.cur)}</span>
+          <input
+            type="range"
+            min={0}
+            max={time.dur || 1}
+            step={0.1}
+            value={Math.min(time.cur, time.dur || 1)}
+            disabled={!time.dur}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            aria-label="Seek"
+            className={`music-seek h-1 flex-1 cursor-pointer appearance-none rounded-full disabled:cursor-default ${isDark ? 'text-[#E2F16D]' : 'text-[#111111]'}`}
+            style={{
+              background: `linear-gradient(to right, ${isDark ? '#E2F16D' : '#111111'} ${pct}%, ${isDark ? '#3f3f46' : '#e4e4e7'} ${pct}%)`,
+            }}
+          />
+          <span className={`w-8 shrink-0 text-right font-mono-code text-[10px] tabular-nums ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>{formatTime(time.dur)}</span>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+        <button type="button" onClick={onPrev} aria-label="Previous song" className={`hidden rounded-full p-2 cursor-pointer sm:block ${ghost}`}>
+          <SkipBack className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={wantPlay ? 'Pause' : 'Play'}
+          className={`flex h-11 w-11 items-center justify-center rounded-full cursor-pointer transition-transform active:scale-95 ${
+            isDark ? 'bg-[#E2F16D] text-[#111111]' : 'bg-[#111111] text-white'
+          }`}
+        >
+          {loading ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : wantPlay ? (
+            <Pause className="h-5 w-5" fill="currentColor" />
+          ) : (
+            <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
+          )}
+        </button>
+        <button type="button" onClick={onNext} aria-label="Next song" className={`rounded-full p-2 cursor-pointer ${ghost}`}>
+          <SkipForward className="h-4 w-4" />
+        </button>
+        {song.url && (
+          <a
+            href={song.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open full song"
+            title="Open full song"
+            className={`hidden rounded-full p-2 sm:block ${ghost}`}
+          >
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        )}
+      </div>
+    </div>
   );
 };
 
@@ -243,11 +580,25 @@ interface StageProps {
   failed: boolean;
   isDark: boolean;
   onLoaded: () => void;
+  /** Called with the song whose card is in front */
+  onFront: (song: Song | null) => void;
+  apiRef: React.MutableRefObject<StageApi | null>;
+  playing: boolean;
+  /** Don't move to the next card on its own (music is playing) */
+  holdAutoAdvance: boolean;
+  onTogglePlay: () => void;
 }
 
 type Phase = 'loading' | 'intro' | 'ready';
 
-const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) => {
+const MusicStage: React.FC<StageProps> = ({
+  songs, failed, isDark, onLoaded, onFront, apiRef, playing, holdAutoAdvance, onTogglePlay,
+}) => {
+  const [frontCard, setFrontCard] = useState(-1);
+  const holdRef = useRef(holdAutoAdvance);
+  holdRef.current = holdAutoAdvance;
+  const onFrontRef = useRef(onFront);
+  onFrontRef.current = onFront;
   const [progress, setProgress] = useState(0);
   const [phase, setPhase] = useState<Phase>('loading');
   const stageRef = useRef<HTMLDivElement>(null);
@@ -313,6 +664,7 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
     let last = introStart;
     let raf = 0;
     let readySignalled = phase === 'ready';
+    let frontIdx = -1;
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -348,6 +700,7 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
             m.target = Math.round(m.rot);
             m.lastAdvance = now;
           }
+          if (holdRef.current) m.lastAdvance = now;
           if (!reduce && now - m.lastAdvance > AUTO_ADVANCE_MS) {
             m.target += 1;
             m.lastAdvance = now;
@@ -362,6 +715,15 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
         bgRef.current.style.transform = `scale(${lerp(1.08, 1, easeOut(bgT))})`;
       }
       if (hintRef.current) hintRef.current.style.opacity = morph >= 1 ? '1' : '0';
+
+      if (morph >= 1) {
+        const f = (((Math.round(m.target ?? m.rot) % n) + n) % n);
+        if (f !== frontIdx) {
+          frontIdx = f;
+          setFrontCard(f);
+          onFrontRef.current(ring[f] ?? null);
+        }
+      }
 
       const ringY = lerp(h * 0.95 + rr, h * 0.5 + rr * 0.55, rise);
       for (let i = 0; i < n; i++) {
@@ -441,18 +803,27 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
   const spinBy = useCallback((cards: number) => {
     const m = motion.current;
     m.vel = 0;
-    m.target = Math.round(m.rot) + cards;
+    m.target = Math.round(m.target ?? m.rot) + cards;
     m.lastAdvance = performance.now();
   }, []);
 
-  const onCardClick = (song: Song, index: number) => {
+  useEffect(() => {
+    apiRef.current = { spinBy };
+    return () => {
+      apiRef.current = null;
+    };
+  }, [apiRef, spinBy]);
+
+  useEffect(() => () => onFrontRef.current(null), []);
+
+  const onCardClick = (index: number) => {
     if (motion.current.moved > 6) return; // it was a drag
     const d = wrapCards(index - motion.current.rot, ring.length);
     if (Math.abs(d) > 0.5) {
       spinBy(Math.round(d));
       return;
     }
-    if (song.url) window.open(song.url, '_blank', 'noopener,noreferrer');
+    onTogglePlay();
   };
 
   const showStage = phase !== 'loading';
@@ -475,7 +846,7 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
         ref={stageRef}
         role="region"
         aria-roledescription="carousel"
-        aria-label="Songs on repeat. Drag or use arrow keys to spin."
+        aria-label="Songs on repeat. Drag or use arrow keys to spin, Space to play."
         tabIndex={0}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -484,6 +855,10 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') spinBy(1);
           if (e.key === 'ArrowLeft') spinBy(-1);
+          if ((e.key === ' ' || e.key === 'Enter') && phase === 'ready') {
+            e.preventDefault();
+            onTogglePlay();
+          }
         }}
         className="relative aspect-[4/5] sm:aspect-[16/9] w-full overflow-hidden rounded-3xl sm:rounded-[36px] select-none touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-grab active:cursor-grabbing"
         style={{ perspective: '900px' }}
@@ -506,11 +881,11 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
                 ref={(el) => {
                   cardRefs.current[i] = el;
                 }}
-                onClick={() => onCardClick(song, i)}
+                onClick={() => onCardClick(i)}
                 className="absolute left-1/2 top-1/2 will-change-transform"
                 style={{ backfaceVisibility: 'hidden', transformStyle: 'preserve-3d', opacity: 0 }}
               >
-                <SongCard song={song} />
+                <SongCard song={song} front={i === frontCard} playing={playing && i === frontCard} />
               </div>
             ))}
         </div>
@@ -528,7 +903,7 @@ const MusicStage: React.FC<StageProps> = ({ songs, failed, isDark, onLoaded }) =
   );
 };
 
-const SongCard: React.FC<{ song: Song }> = ({ song }) => {
+const SongCard: React.FC<{ song: Song; front: boolean; playing: boolean }> = ({ song, front, playing }) => {
   const [broken, setBroken] = useState(false);
   return (
     <div className="relative h-full w-full overflow-hidden rounded-2xl bg-zinc-800 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/40">
@@ -542,6 +917,24 @@ const SongCard: React.FC<{ song: Song }> = ({ song }) => {
           onError={() => setBroken(true)}
           className="absolute inset-0 h-full w-full object-cover"
         />
+      )}
+      {front && (
+        <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+          <div
+            className={`flex h-14 w-14 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm ring-1 ring-white/40 transition-opacity duration-300 ${
+              playing ? 'opacity-0 hover:opacity-100' : 'opacity-100'
+            }`}
+          >
+            {playing ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="ml-1 h-6 w-6" fill="currentColor" />}
+          </div>
+        </div>
+      )}
+      {playing && (
+        <div className="absolute right-2.5 top-2.5 flex h-4 items-end gap-[3px]" aria-hidden="true">
+          {[0, 1, 2].map((b) => (
+            <span key={b} className="music-eq-bar w-[3px] rounded-full bg-white" style={{ animationDelay: `${b * 0.18}s` }} />
+          ))}
+        </div>
       )}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/40 to-transparent px-3 pb-2.5 pt-8">
         <p className="truncate text-[13px] font-semibold leading-tight text-white">{song.title}</p>

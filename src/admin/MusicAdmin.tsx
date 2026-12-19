@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Loader2, Music2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MusicSettings,
@@ -13,12 +13,26 @@ import {
   subscribeMusicSettings,
   subscribeSongs,
 } from '../lib/music';
-import { Button, Card, Empty, Field, errorText, inputCls } from './ui';
+import { MAX_AUDIO_MB, deleteAudio, isAudioRef, uploadAudio } from '../lib/audio';
+import { Badge, Button, Card, Empty, Field, errorText, inputCls } from './ui';
 
 const SITE_MUSIC_URL = new URL('./?view=music', window.location.href).toString();
 
-type Draft = { id?: string; title: string; artist: string; cover: string; url: string };
-const emptyDraft: Draft = { title: '', artist: '', cover: '', url: '' };
+type Draft = { id?: string; title: string; artist: string; cover: string; url: string; audio: string };
+const emptyDraft: Draft = { title: '', artist: '', cover: '', url: '', audio: '' };
+
+const isPreviewLink = (u: string) => /itunes\.apple\.com\/|mzstatic\.com\//i.test(u);
+
+/** Short label for where a song plays from. */
+function audioKind(audio?: string): { label: string; tone: 'green' | 'sky' | 'zinc' } {
+  if (!audio) return { label: 'Avto 30s', tone: 'zinc' };
+  if (isAudioRef(audio)) return { label: "To'liq", tone: 'green' };
+  if (isPreviewLink(audio)) return { label: '30s', tone: 'sky' };
+  return { label: 'Havola', tone: 'green' };
+}
+
+/** Remove an uploaded file's pieces; failures only leave unused data behind. */
+const dropAudio = (ref?: string) => (ref && isAudioRef(ref) ? deleteAudio(ref).catch(() => {}) : Promise.resolve());
 
 export const MusicAdmin: React.FC = () => {
   const [songs, setSongs] = useState<Song[] | null>(null);
@@ -27,6 +41,7 @@ export const MusicAdmin: React.FC = () => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [upload, setUpload] = useState<number | null>(null);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SongSearchResult[] | null>(null);
@@ -92,7 +107,10 @@ export const MusicAdmin: React.FC = () => {
 
   const remove = (s: Song) => {
     if (!window.confirm(`"${s.title}" qo'shig'ini o'chirasizmi?`)) return;
-    run(`del-${s.id}`, () => deleteSong(s.id));
+    run(`del-${s.id}`, async () => {
+      await deleteSong(s.id);
+      await dropAudio(s.audio);
+    });
   };
 
   const saveDraft = () => {
@@ -104,8 +122,27 @@ export const MusicAdmin: React.FC = () => {
     const existing = songs?.find((s) => s.id === draft.id);
     run('draft', async () => {
       await saveSong({ ...draft, order: existing ? existing.order : nextOrder() });
+      if (existing?.audio && existing.audio !== draft.audio) await dropAudio(existing.audio);
       setDraft(null);
     });
+  };
+
+  const onAudioFile = async (file: File | undefined) => {
+    if (!file || !draft) return;
+    setError('');
+    setUpload(0);
+    try {
+      const ref = await uploadAudio(file, setUpload);
+      setDraft((d) => {
+        // An earlier upload in this same form that was never saved
+        if (d && d.audio !== ref && isAudioRef(d.audio) && d.audio !== songs?.find((x) => x.id === d.id)?.audio) dropAudio(d.audio);
+        return d ? { ...d, audio: ref } : d;
+      });
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setUpload(null);
+    }
   };
 
   const sd = settingsDraft ?? settings;
@@ -207,13 +244,58 @@ export const MusicAdmin: React.FC = () => {
             <Field label="Muqova rasmi havolasi *" hint="Kvadrat rasm havolasi (https://...jpg)">
               <input className={inputCls} value={draft.cover} onChange={(e) => setDraft({ ...draft, cover: e.target.value })} placeholder="https://" />
             </Field>
-            <Field label="Tinglash havolasi" hint="Spotify, YouTube yoki Apple Music. Kartani bosganda ochiladi">
+            <Field label="Tashqi havola" hint="Spotify, YouTube yoki Apple Music. Pleyerdagi ↗ tugmasi ochadi">
               <input className={inputCls} value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} placeholder="https://" />
             </Field>
           </div>
+          <div className="space-y-2 rounded-xl border border-zinc-800 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-zinc-300">Saytda eshitiladigan audio</span>
+              <Badge tone={audioKind(draft.audio).tone}>{audioKind(draft.audio).label}</Badge>
+            </div>
+            <p className="text-[11px] leading-relaxed text-zinc-500">
+              {!draft.audio
+                ? "Audio yo'q: sayt qo'shiq nomi bo'yicha 30 soniyalik parchani o'zi topadi. To'liq qo'shiq uchun MP3 yuklang."
+                : isAudioRef(draft.audio)
+                  ? "Yuklangan fayl: qo'shiq to'liq eshitiladi."
+                  : isPreviewLink(draft.audio)
+                    ? "iTunes'dan 30 soniyalik parcha. To'liq qo'shiq uchun MP3 yuklang."
+                    : 'Audio havola orqali eshitiladi.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${upload !== null ? 'bg-zinc-800 text-zinc-500' : 'cursor-pointer bg-zinc-800 text-zinc-100 hover:bg-zinc-700'}`}>
+                {upload !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                {upload !== null ? `Yuklanmoqda ${Math.round(upload * 100)}%` : `MP3 yuklash (${MAX_AUDIO_MB} MB gacha)`}
+                <input
+                  type="file"
+                  accept="audio/*,.mp3,.m4a,.ogg,.wav"
+                  className="hidden"
+                  disabled={upload !== null}
+                  onChange={(e) => {
+                    onAudioFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              {draft.audio && (
+                <Button size="sm" variant="danger" onClick={() => setDraft({ ...draft, audio: '' })} disabled={upload !== null}>
+                  Audioni olib tashlash
+                </Button>
+              )}
+            </div>
+            {!isAudioRef(draft.audio) && (
+              <input
+                className={inputCls}
+                value={draft.audio}
+                onChange={(e) => setDraft({ ...draft, audio: e.target.value })}
+                placeholder="Yoki to'g'ridan-to'g'ri audio havola: https://.../qoshiq.mp3"
+                aria-label="Audio havola"
+              />
+            )}
+          </div>
           <div className="flex items-center gap-3">
             {draft.cover.trim() && <img src={draft.cover} alt="" className="h-14 w-14 rounded-lg object-cover" />}
-            <Button variant="primary" onClick={saveDraft} disabled={busy === 'draft'}>
+            <Button variant="primary" onClick={saveDraft} disabled={busy === 'draft' || upload !== null}>
               {busy === 'draft' ? 'Saqlanmoqda...' : 'Saqlash'}
             </Button>
           </div>
@@ -242,6 +324,10 @@ export const MusicAdmin: React.FC = () => {
                   <p className="truncate text-sm font-medium text-zinc-100">{s.title}</p>
                   <p className="truncate text-xs text-zinc-500">{s.artist}</p>
                 </div>
+                <Badge tone={audioKind(s.audio).tone}>
+                  <Music2 className="mr-1 inline h-3 w-3" />
+                  {audioKind(s.audio).label}
+                </Badge>
                 <div className="flex shrink-0 gap-0.5">
                   <Button size="sm" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0 || !!busy} aria-label="Yuqoriga">
                     <ArrowUp className="h-3.5 w-3.5" />
@@ -250,7 +336,7 @@ export const MusicAdmin: React.FC = () => {
                     <ArrowDown className="h-3.5 w-3.5" />
                   </Button>
                   <Button size="sm" variant="ghost" aria-label="Tahrirlash"
-                    onClick={() => setDraft({ id: s.id, title: s.title, artist: s.artist, cover: s.cover, url: s.url ?? '' })}>
+                    onClick={() => setDraft({ id: s.id, title: s.title, artist: s.artist, cover: s.cover, url: s.url ?? '', audio: s.audio ?? '' })}>
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                   <Button size="sm" variant="danger" onClick={() => remove(s)} disabled={busy === `del-${s.id}`} aria-label="O'chirish">

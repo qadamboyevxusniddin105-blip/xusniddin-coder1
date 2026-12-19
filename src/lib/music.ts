@@ -16,6 +16,11 @@ export interface Song {
   cover: string;
   /** Optional link: Spotify, YouTube, Apple Music... */
   url?: string;
+  /**
+   * What the site plays: an https audio link (e.g. a 30 second iTunes preview)
+   * or "audio:<id>" for a file uploaded in the admin panel.
+   */
+  audio?: string;
   order: number;
 }
 
@@ -46,6 +51,7 @@ export function subscribeSongs(
           artist: typeof x.artist === 'string' ? x.artist : '',
           cover: x.cover,
           url: typeof x.url === 'string' && x.url ? x.url : undefined,
+          audio: typeof x.audio === 'string' && x.audio ? x.audio : undefined,
           order: typeof x.order === 'number' ? x.order : 0,
         });
       });
@@ -82,6 +88,7 @@ export async function saveSong(song: Omit<Song, 'id'> & { id?: string }): Promis
     artist: song.artist.trim(),
     cover: song.cover.trim(),
     url: song.url?.trim() || '',
+    audio: song.audio?.trim() || '',
     order: song.order,
   });
 }
@@ -100,6 +107,8 @@ export interface SongSearchResult {
   artist: string;
   cover: string;
   url: string;
+  /** 30 second preview */
+  audio?: string;
 }
 
 /**
@@ -125,6 +134,7 @@ export function searchSongs(term: string): Promise<SongSearchResult[]> {
         artistName?: string;
         artworkUrl100?: string;
         trackViewUrl?: string;
+        previewUrl?: string;
       }[];
     }) => {
       cleanup();
@@ -136,6 +146,7 @@ export function searchSongs(term: string): Promise<SongSearchResult[]> {
             artist: r.artistName ?? '',
             cover: r.artworkUrl100!.replace(/\/\d+x\d+bb\./, '/600x600bb.'),
             url: r.trackViewUrl ?? '',
+            ...(r.previewUrl ? { audio: r.previewUrl } : {}),
           })),
       );
     };
@@ -146,4 +157,33 @@ export function searchSongs(term: string): Promise<SongSearchResult[]> {
     script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=12&callback=${cb}`;
     document.head.appendChild(script);
   });
+}
+
+const previewCache = new Map<string, Promise<string | null>>();
+
+/**
+ * For songs saved without audio: find the 30 second iTunes preview by name.
+ * Resolves null when nothing suitable is found.
+ */
+export function findPreview(song: Pick<Song, 'title' | 'artist'>): Promise<string | null> {
+  const key = `${song.artist} ${song.title}`.trim().toLowerCase();
+  let p = previewCache.get(key);
+  if (!p) {
+    p = searchSongs(key)
+      .then((results) => {
+        const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+        const t = norm(song.title);
+        const best =
+          results.find((r) => r.audio && norm(r.title) === t) ??
+          results.find((r) => r.audio && (norm(r.title).includes(t) || t.includes(norm(r.title)))) ??
+          null;
+        return best?.audio ?? null;
+      })
+      .catch(() => {
+        previewCache.delete(key);
+        return null;
+      });
+    previewCache.set(key, p);
+  }
+  return p;
 }
