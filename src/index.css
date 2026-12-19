@@ -140,46 +140,25 @@ html.dark * {
   .music-eq-bar { animation: none; height: 70%; }
 }
 
-/* Hero: 3D extruded title */
-.hero3d-title,
+/* Hero: 3D title (cheap: text-shadow extrusion + one GPU-animated element) */
 .hero3d-word,
 .hero3d-letter,
-.hero3d-hover,
-.hero3d-wave {
-  transform-style: preserve-3d;
-}
-.hero3d-word,
-.hero3d-letter,
-.hero3d-hover,
-.hero3d-wave {
+.hero3d-face {
   display: inline-block;
-}
-.hero3d-wave {
-  position: relative;
-  animation: hero3d-wave 3.6s ease-in-out infinite;
-}
-.hero3d-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  user-select: none;
-}
-.hero3d-layer::before {
-  content: attr(data-ch);
 }
 .hero3d-face {
-  position: relative;
-  display: inline-block;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.hero3d-hover {
-  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+.hero3d-letter:hover .hero3d-face {
+  transform: translateY(-0.12em) rotate(-6deg) scale(1.12);
 }
-.hero3d-letter:hover .hero3d-hover {
-  transform: translateZ(0.35em) translateY(-0.08em) rotateX(-18deg) rotateY(10deg);
+.hero3d-sway {
+  animation: hero3d-sway 9s ease-in-out infinite alternate;
 }
-@keyframes hero3d-wave {
-  0%, 60%, 100% { transform: translateZ(0) rotateX(0deg); }
-  30% { transform: translateZ(0.16em) rotateX(-12deg); }
+@keyframes hero3d-sway {
+  0% { transform: rotateY(-9deg) rotateX(4deg); }
+  50% { transform: rotateY(3deg) rotateX(-2deg); }
+  100% { transform: rotateY(9deg) rotateX(3deg); }
 }
 .hero3d-pill::after {
   content: '';
@@ -208,20 +187,10 @@ html.dark * {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(4px); }
 }
-.hero3d-cloud {
-  animation: hero3d-cloud 14s ease-in-out infinite alternate;
-}
-.hero3d-cloud-2 {
-  animation-duration: 18s;
-  animation-direction: alternate-reverse;
-}
-@keyframes hero3d-cloud {
-  from { transform: translate3d(-30px, 0, 0); }
-  to { transform: translate3d(40px, 20px, 0); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .hero3d-wave,
+  .hero3d-sway,
   .hero3d-pill::after,
-  .hero3d-cloud { animation: none; }
-  .hero3d-hover { transition: none; }
+  .hero3d-sparkle,
+  .hero3d-arrow { animation: none; }
+  .hero3d-face { transition: none; }
 }

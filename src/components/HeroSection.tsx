@@ -7,10 +7,10 @@ interface HeroSectionProps {
   isDark?: boolean;
 }
 
-/** Extrusion depth: how many stacked copies sit behind each letter. */
-const LAYERS = 10;
-const MAX_TILT_Y = 14; // degrees, left/right
-const MAX_TILT_X = 9; // degrees, up/down
+/** Extrusion depth: number of shadow steps behind each letter. */
+const LAYERS = 7;
+const MAX_TILT_Y = 12; // degrees, left/right
+const MAX_TILT_X = 8; // degrees, up/down
 
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
@@ -33,7 +33,17 @@ interface LetterStyle {
   glow?: string;
 }
 
-/** One 3D letter: a coloured face with LAYERS shaded copies stacked behind it. */
+/** Stacked text-shadows: a 3D-looking extrusion painted once, no extra DOM or layers. */
+function extrusion(style: LetterStyle): string {
+  const parts: string[] = [];
+  for (let i = 1; i <= LAYERS; i++) {
+    parts.push(`${(0.007 * i).toFixed(3)}em ${(0.012 * i).toFixed(3)}em 0 ${css(mix(style.sideNear, style.sideFar, i / LAYERS))}`);
+  }
+  parts.push('0.04em 0.16em 0.22em rgba(15, 23, 42, 0.25)');
+  if (style.glow) parts.push(style.glow);
+  return parts.join(', ');
+}
+
 const Letter3D: React.FC<{
   ch: string;
   index: number;
@@ -41,46 +51,24 @@ const Letter3D: React.FC<{
   animate: boolean;
   serif?: boolean;
 }> = ({ ch, index, style, animate, serif }) => {
-  const layers = [];
-  for (let i = LAYERS; i >= 1; i--) {
-    layers.push(
-      // Text comes from CSS (::before) so the copies stay out of the page text
-      <span
-        key={i}
-        className="hero3d-layer"
-        data-ch={ch}
-        style={{
-          color: css(mix(style.sideNear, style.sideFar, i / LAYERS)),
-          transform: `translateZ(${(-0.022 * i).toFixed(3)}em)`,
-        }}
-      />,
-    );
-  }
-  const body = (
-    <span className="hero3d-hover">
-      <span className="hero3d-wave" style={{ animationDelay: `${1.6 + index * 0.09}s` }}>
-        {layers}
-        <span
-          className="hero3d-face"
-          style={{ color: style.face, textShadow: style.glow }}
-        >
-          {ch}
-        </span>
-      </span>
+  const cls = `hero3d-letter ${serif ? 'pr-[0.04em]' : ''}`;
+  const face = (
+    <span className="hero3d-face" style={{ color: style.face, textShadow: extrusion(style) }}>
+      {ch}
     </span>
   );
-
+  // The flip-in runs once; afterwards the letter is plain text again
   return animate ? (
     <motion.span
-      className={`hero3d-letter ${serif ? 'pr-[0.04em]' : ''}`}
-      initial={{ rotateX: -100, y: '0.45em', z: -60 }}
-      animate={{ rotateX: 0, y: '0em', z: 0 }}
-      transition={{ type: 'spring', stiffness: 170, damping: 13, delay: 0.25 + index * 0.035 }}
+      className={cls}
+      initial={{ rotateX: -95, y: '0.4em', opacity: 0 }}
+      animate={{ rotateX: 0, y: '0em', opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 170, damping: 14, delay: 0.25 + index * 0.035 }}
     >
-      {body}
+      {face}
     </motion.span>
   ) : (
-    <span className={`hero3d-letter ${serif ? 'pr-[0.04em]' : ''}`}>{body}</span>
+    <span className={cls}>{face}</span>
   );
 };
 
@@ -89,65 +77,38 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreClick, isDark
   const cardRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
-  // Tilt the whole stage toward the pointer (or the phone's tilt); sway gently when idle
+  // Tilt toward the pointer. Only runs while the mouse moves over the card;
+  // the idle sway is a CSS animation on another element, handled by the GPU.
   useEffect(() => {
     if (reduce) return;
     const card = cardRef.current;
     const stage = stageRef.current;
     if (!card || !stage) return;
-    const target = { x: 0, y: 0 };
-    const cur = { x: 0, y: 0 };
-    let lastInput = -Infinity;
     let raf = 0;
-    let visible = true;
-
+    let nx = 0;
+    let ny = 0;
+    const apply = () => {
+      raf = 0;
+      stage.style.transform = `rotateX(${(-ny * MAX_TILT_X).toFixed(2)}deg) rotateY(${(nx * MAX_TILT_Y).toFixed(2)}deg)`;
+    };
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType !== 'mouse') return;
       const r = card.getBoundingClientRect();
-      const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-      const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-      target.y = nx * MAX_TILT_Y;
-      target.x = -ny * MAX_TILT_X;
-      lastInput = performance.now();
+      nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+      ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+      if (!raf) raf = requestAnimationFrame(apply);
     };
     const onLeave = () => {
-      lastInput = performance.now() - 1500;
+      nx = 0;
+      ny = 0;
+      if (!raf) raf = requestAnimationFrame(apply);
     };
-    const onOrient = (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null) return;
-      target.y = Math.max(-1, Math.min(1, e.gamma / 30)) * MAX_TILT_Y;
-      target.x = Math.max(-1, Math.min(1, (e.beta - 40) / 30)) * -MAX_TILT_X;
-      lastInput = performance.now();
-    };
-
-    const io = new IntersectionObserver(([en]) => (visible = en.isIntersecting));
-    io.observe(card);
-
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      if (!visible) return;
-      if (now - lastInput > 2000) {
-        // idle sway
-        const t = now / 1000;
-        target.y = Math.sin(t * 0.7) * MAX_TILT_Y * 0.55;
-        target.x = Math.sin(t * 0.9 + 1) * MAX_TILT_X * 0.45;
-      }
-      cur.x += (target.x - cur.x) * 0.06;
-      cur.y += (target.y - cur.y) * 0.06;
-      stage.style.transform = `rotateX(${cur.x.toFixed(2)}deg) rotateY(${cur.y.toFixed(2)}deg)`;
-      card.style.setProperty('--hero-glare-x', `${50 + cur.y * 2.5}%`);
-      card.style.setProperty('--hero-glare-y', `${40 - cur.x * 3}%`);
-    };
-    raf = requestAnimationFrame(frame);
     card.addEventListener('pointermove', onMove);
     card.addEventListener('pointerleave', onLeave);
-    window.addEventListener('deviceorientation', onOrient);
     return () => {
       cancelAnimationFrame(raf);
-      io.disconnect();
       card.removeEventListener('pointermove', onMove);
       card.removeEventListener('pointerleave', onLeave);
-      window.removeEventListener('deviceorientation', onOrient);
     };
   }, [reduce]);
 
@@ -208,22 +169,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreClick, isDark
         {/* Soft clouds drifting behind the text */}
         <div
           aria-hidden="true"
-          className={`hero3d-cloud absolute -top-16 left-1/4 w-72 h-72 rounded-full blur-3xl pointer-events-none transition-colors duration-500 ${
+          className={`absolute -top-16 left-1/4 w-72 h-72 rounded-full blur-3xl pointer-events-none transition-colors duration-500 ${
             isDark ? 'bg-cyan-500/10' : 'bg-white/50'
           }`}
         />
         <div
           aria-hidden="true"
-          className={`hero3d-cloud hero3d-cloud-2 absolute -bottom-10 right-1/4 w-80 h-80 rounded-full blur-3xl pointer-events-none transition-colors duration-500 ${
+          className={`absolute -bottom-10 right-1/4 w-80 h-80 rounded-full blur-3xl pointer-events-none transition-colors duration-500 ${
             isDark ? 'bg-indigo-500/15' : 'bg-sky-100/70'
           }`}
         />
-        {/* Light that follows the tilt */}
+        {/* Soft light behind the title */}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
           style={{
-            background: `radial-gradient(600px circle at var(--hero-glare-x, 50%) var(--hero-glare-y, 40%), ${
+            background: `radial-gradient(600px circle at 50% 35%, ${
               isDark ? 'rgba(129,140,248,0.10)' : 'rgba(255,255,255,0.55)'
             }, transparent 60%)`,
           }}
@@ -232,7 +193,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreClick, isDark
         <div className="relative z-10 max-w-3xl mx-auto flex flex-col items-center">
           {/* Only the pill and title tilt in 3D; small text stays flat so it is always crisp */}
           <div className="w-full" style={{ perspective: '900px' }}>
-          <div ref={stageRef} className="flex flex-col items-center" style={{ transformStyle: 'preserve-3d' }}>
+          <div
+            ref={stageRef}
+            className="transition-transform duration-500 ease-out"
+            style={{ transformStyle: 'preserve-3d' }}
+          >
+          <div className={`flex flex-col items-center ${reduce ? '' : 'hero3d-sway'}`} style={{ transformStyle: 'preserve-3d' }}>
             {/* Pill floats in front of the title */}
             <motion.div
               initial={reduce ? false : { rotateX: 90, y: -20, z: 0 }}
@@ -255,10 +221,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreClick, isDark
             <h1
               id="hero-main-title"
               aria-label="I am a Full-Stack Developer."
+              style={{ perspective: '600px' }}
               className="hero3d-title text-[2.15rem] leading-[1.15] sm:text-6xl md:text-7xl font-bold tracking-tight mb-7 text-center"
             >
               <span aria-hidden="true" style={{ display: 'contents' }}>{words}</span>
             </h1>
+          </div>
           </div>
           </div>
 
@@ -274,8 +242,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreClick, isDark
                     <motion.span
                       key={i}
                       className="inline-block"
-                      initial={{ opacity: 0, y: 14, rotateX: -70, filter: 'blur(6px)' }}
-                      animate={{ opacity: 1, y: 0, rotateX: 0, filter: 'blur(0px)' }}
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 1.0 + i * 0.05, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                     >
                       {w}&nbsp;
