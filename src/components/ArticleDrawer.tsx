@@ -24,6 +24,7 @@ import { copyTextSafely } from '../lib/clipboard';
 import { LanguageSwitch } from './LanguageSwitch';
 import { DRAWER_UI_STRINGS } from '../data/articleTranslations';
 import { getTranslation } from '../lib/posts';
+import { PostImage } from './PostImage';
 import { CoderLogo } from './CoderLogo';
 
 interface ArticleDrawerProps {
@@ -202,7 +203,11 @@ export const ArticleDrawer: React.FC<ArticleDrawerProps> = ({
     localizedData?.leadParagraph !== undefined
       ? localizedData.leadParagraph
       : article.content.leadParagraph;
-  const displaySections = localizedData?.sections || article.content.sections;
+  // Images belong to the post, not a language: reuse the base section's images by index
+  const displaySections = (localizedData?.sections || article.content.sections).map((section, i) => ({
+    ...section,
+    images: section.images?.length ? section.images : article.content.sections[i]?.images,
+  }));
   const displayConclusion =
     localizedData?.conclusion !== undefined ? localizedData.conclusion : article.content.conclusion;
   const uiStrings = DRAWER_UI_STRINGS[currentLang];
@@ -389,6 +394,10 @@ export const ArticleDrawer: React.FC<ArticleDrawerProps> = ({
             </div>
           </div>
 
+          {article.coverImage?.src && (
+            <PostImage image={article.coverImage} isDark={isDark} variant="cover" />
+          )}
+
           {/* Lead Paragraph */}
           {displayLeadParagraph && (
             <div
@@ -475,6 +484,10 @@ export const ArticleDrawer: React.FC<ArticleDrawerProps> = ({
                     <code>{section.codeSnippet.code}</code>
                   </pre>
                 </div>
+              )}
+
+              {section.images?.map((img, iIdx) =>
+                img.src ? <PostImage key={`${img.src}-${iIdx}`} image={img} isDark={isDark} /> : null,
               )}
             </div>
           ))}

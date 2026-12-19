@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Code2, Plus, Save, Trash2, Wand2 } from 'lucide-react';
-import { Article, ArticleSection, CategoryFilter, LocalizedArticleContent, PostLanguage } from '../types';
+import { Article, ArticleImage, ArticleSection, CategoryFilter, LocalizedArticleContent, PostLanguage } from '../types';
 import {
   formatDateFor,
   getTranslation,
@@ -12,6 +12,7 @@ import {
   toIsoDate,
 } from '../lib/posts';
 import { Button, Card, Field, cx, errorText, inputCls } from './ui';
+import { ImagePicker } from './ImagePicker';
 
 /** Card colours shown in light mode. Full class strings so Tailwind generates them. */
 const GRADIENTS = [
@@ -45,6 +46,7 @@ interface SectionDraft {
   codeLanguage: string;
   codeFilename: string;
   code: string;
+  images: ArticleImage[];
 }
 
 interface ContentDraft {
@@ -57,7 +59,7 @@ interface ContentDraft {
 }
 
 const emptySection = (): SectionDraft => ({
-  heading: '', body: '', quote: '', hasCode: false, codeLanguage: 'typescript', codeFilename: '', code: '',
+  heading: '', body: '', quote: '', hasCode: false, codeLanguage: 'typescript', codeFilename: '', code: '', images: [],
 });
 
 const emptyContent = (): ContentDraft => ({
@@ -73,12 +75,16 @@ function toSectionDraft(s: ArticleSection): SectionDraft {
     codeLanguage: s.codeSnippet?.language ?? 'typescript',
     codeFilename: s.codeSnippet?.filename ?? '',
     code: s.codeSnippet?.code ?? '',
+    images: s.images ?? [],
   };
 }
 
 function fromSectionDraft(s: SectionDraft): ArticleSection | null {
   const body = s.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  if (!s.heading.trim() && body.length === 0 && !s.quote.trim() && !(s.hasCode && s.code.trim())) return null;
+  const images = s.images
+    .filter((img) => img.src)
+    .map((img) => ({ src: img.src, ...(img.caption?.trim() ? { caption: img.caption.trim() } : {}) }));
+  if (!s.heading.trim() && body.length === 0 && !s.quote.trim() && !(s.hasCode && s.code.trim()) && images.length === 0) return null;
   return {
     heading: s.heading.trim(),
     body,
@@ -92,6 +98,7 @@ function fromSectionDraft(s: SectionDraft): ArticleSection | null {
           },
         }
       : {}),
+    ...(images.length ? { images } : {}),
   };
 }
 
@@ -151,6 +158,7 @@ export const PostEditor: React.FC<Props> = ({ initial, existingSlugs, onClose })
   const [minutes, setMinutes] = useState<number>(initial?.readTimeMinutes ?? 5);
   const [gradient, setGradient] = useState(initial?.cardGradient ?? GRADIENTS[0]);
   const [published, setPublished] = useState(initial?.published !== false);
+  const [cover, setCover] = useState<ArticleImage[]>(initial?.coverImage ? [initial.coverImage] : []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -239,6 +247,9 @@ export const PostEditor: React.FC<Props> = ({ initial, existingSlugs, onClose })
       publishedDate: formatDateFor('EN', date),
       sortDate: date,
       cardGradient: gradient,
+      coverImage: cover[0]?.src
+        ? { src: cover[0].src, ...(cover[0].caption?.trim() ? { caption: cover[0].caption.trim() } : {}) }
+        : undefined,
       summary: en.summary.trim(),
       author: initial?.author ?? { name: 'Xusniddin Qadamboyev', handle: '@Monsterpmo' },
       content: {
@@ -370,6 +381,13 @@ export const PostEditor: React.FC<Props> = ({ initial, existingSlugs, onClose })
                   <Code2 className="h-3.5 w-3.5" /> Kod qo'shish
                 </Button>
               )}
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold text-zinc-300">Rasmlar</span>
+                {lang !== 'EN' && s.images.length === 0 && (
+                  <p className="text-[11px] text-zinc-500">Bo'sh qoldirsangiz, English versiyadagi shu bo'lim rasmlari ko'rsatiladi.</p>
+                )}
+                <ImagePicker images={s.images} onChange={(images) => updateSection(i, { images })} />
+              </div>
             </Card>
           ))}
 
@@ -408,6 +426,12 @@ export const PostEditor: React.FC<Props> = ({ initial, existingSlugs, onClose })
                 </Button>
               </div>
             </Field>
+          </Card>
+
+          <Card className="space-y-2">
+            <span className="block text-sm font-semibold">Muqova rasmi</span>
+            <span className="block text-[11px] text-zinc-500">Post ochilganda eng tepada ko'rinadi</span>
+            <ImagePicker single label="Rasm yuklash" images={cover} onChange={(v) => { setCover(v); markDirty(); }} />
           </Card>
 
           <Card className="space-y-4">

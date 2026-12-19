@@ -21,11 +21,19 @@ export interface CodeBlock {
   code: string;
 }
 
+export interface ArticleImage {
+  /** https URL, or "media:<id>" for an image uploaded from the admin panel */
+  src: string;
+  caption?: string;
+}
+
 export interface ArticleSection {
   heading: string;
   body: string[];
   quote?: string;
   codeSnippet?: CodeBlock;
+  /** Shown after the section text. Shared by all languages (matched by section index). */
+  images?: ArticleImage[];
 }
 
 export type PostLanguage = 'UZ' | 'EN' | 'RU';
@@ -56,6 +64,8 @@ export interface Article {
   isDarkTheme?: boolean;
   cardGradient: string; // Tailwind background gradient class
   summary: string;
+  /** Large image at the top of the article */
+  coverImage?: ArticleImage;
   author: {
     name: string;
     handle: string;
