@@ -5,7 +5,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['qadamboyevxusniddin105@gmail.com'];
+        && request.auth.token.email.lower() in ['qadamboyevxusniddin105@gmail.com', 'djjxjxjxjxhd7dux@gmail.com'];
     }
 
     // Connection test endpoint
