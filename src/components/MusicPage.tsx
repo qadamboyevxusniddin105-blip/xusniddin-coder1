@@ -116,6 +116,7 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
   const [songs, setSongs] = useState<Song[] | null>(null);
   const [settings, setSettings] = useState<MusicSettings>(DEFAULT_MUSIC_SETTINGS);
   const [loadError, setLoadError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [runId, setRunId] = useState(0);
   const [loaded, setLoaded] = useState(false);
   // Sun by day, moon by night (visitor's clock); the stage button switches it
@@ -261,6 +262,7 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
   useEffect(() => () => audioRef.current?.pause(), []);
 
   useEffect(() => {
+    setLoadError(false);
     const timeout = window.setTimeout(() => setLoadError(true), 10000);
     let latest = 0;
     const u1 = subscribeSongs(
@@ -283,7 +285,7 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
       u1();
       u2();
     };
-  }, []);
+  }, [retryKey]);
 
   useEffect(() => {
     document.title = 'Music | xusniddin coder';
@@ -332,6 +334,7 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
         key={`s-${runId}`}
         songs={songs}
         failed={loadError && songs === null}
+        onRetry={() => setRetryKey((k) => k + 1)}
         isDark={isDark}
         onLoaded={() => setLoaded(true)}
         onFront={setFront}
@@ -591,6 +594,7 @@ const LoaderCounter: React.FC<{ value: number; isDark: boolean }> = ({ value, is
 interface StageProps {
   songs: Song[] | null;
   failed: boolean;
+  onRetry: () => void;
   isDark: boolean;
   onLoaded: () => void;
   /** Called with the song whose card is in front */
@@ -607,7 +611,7 @@ interface StageProps {
 type Phase = 'loading' | 'intro' | 'ready';
 
 const MusicStage: React.FC<StageProps> = ({
-  songs, failed, isDark, onLoaded, onFront, apiRef, playing, holdAutoAdvance, onTogglePlay, sky, onSkyChange,
+  songs, failed, onRetry, isDark, onLoaded, onFront, apiRef, playing, holdAutoAdvance, onTogglePlay, sky, onSkyChange,
 }) => {
   const [frontCard, setFrontCard] = useState(-1);
   const holdRef = useRef(holdAutoAdvance);
@@ -862,13 +866,9 @@ const MusicStage: React.FC<StageProps> = ({
   return (
     <div className="relative">
       {/* Loader sits on the page itself, above where the stage appears */}
-      {!showStage && (
+      {!showStage && !failed && (
         <div className="absolute right-0 -top-[76px] sm:-top-[84px] z-10">
-          {failed ? (
-            <p className="text-xs text-amber-500">Couldn't load songs. Check your connection.</p>
-          ) : (
-            <LoaderCounter value={progress} isDark={isDark} />
-          )}
+          <LoaderCounter value={progress} isDark={isDark} />
         </div>
       )}
 
@@ -893,9 +893,29 @@ const MusicStage: React.FC<StageProps> = ({
         className="relative aspect-[4/5] sm:aspect-[16/9] w-full overflow-hidden rounded-3xl sm:rounded-[36px] select-none touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-grab active:cursor-grabbing"
         style={{ perspective: '900px' }}
       >
-        <div ref={bgRef} className="absolute inset-0" style={{ opacity: 0 }}>
+        <div ref={bgRef} className="absolute inset-0" style={{ opacity: failed && !showStage ? 1 : 0 }}>
           <SkyBackdrop mode={sky} />
         </div>
+
+        {/* Songs could not be loaded (offline, or the database is busy): say so inside the stage */}
+        {failed && !showStage && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center p-6" role="alert">
+            <div className="max-w-xs rounded-2xl bg-black/45 px-6 py-5 text-center text-white ring-1 ring-white/25">
+              <p className="text-sm font-semibold">Songs are taking a break</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-white/80">
+                The music list couldn't load right now. Please try again in a little while.
+              </p>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onRetry}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#111111] cursor-pointer hover:bg-white/90"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Try again
+              </button>
+            </div>
+          </div>
+        )}
 
         {showStage && (
           <button

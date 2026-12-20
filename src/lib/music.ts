@@ -41,6 +41,8 @@ export function subscribeSongs(
   return onSnapshot(
     collection(db, 'songs'),
     (snap) => {
+      // Nothing cached on this device yet: wait for the server instead of showing "no songs"
+      if (snap.empty && snap.metadata.fromCache) return;
       const items: Song[] = [];
       snap.forEach((d) => {
         const x = d.data();
