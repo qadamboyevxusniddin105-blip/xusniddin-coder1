@@ -194,3 +194,108 @@ html.dark * {
   .hero3d-arrow { animation: none; }
   .hero3d-face { transition: none; }
 }
+
+/* Music stage sky: day (sun) and night (moon). Transform/opacity only. */
+.sky-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+.sky-layer.sky-on {
+  opacity: 1;
+}
+/* The hidden sky stops moving */
+.sky-layer:not(.sky-on) * {
+  animation-play-state: paused !important;
+}
+.sky-sun-rays {
+  animation: sky-spin 40s linear infinite;
+}
+.sky-sun-glow {
+  animation: sky-pulse 4s ease-in-out infinite;
+}
+.sky-sun-core {
+  animation: sky-breathe 4s ease-in-out infinite;
+}
+@keyframes sky-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes sky-pulse {
+  0%, 100% { opacity: 0.7; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes sky-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+.sky-drift {
+  animation-name: sky-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes sky-drift {
+  from { transform: translateX(-30%); }
+  to { transform: translateX(100%); }
+}
+.sky-birds {
+  animation: sky-birds 26s linear infinite;
+  animation-delay: -6s;
+}
+@keyframes sky-birds {
+  0% { transform: translate(-15%, 0); }
+  50% { transform: translate(45%, -18px); }
+  100% { transform: translate(105%, 4px); }
+}
+.sky-bird-flap {
+  animation: sky-flap 0.9s ease-in-out infinite;
+}
+@keyframes sky-flap {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.4); }
+}
+.sky-twinkle {
+  animation: sky-twinkle 3.2s ease-in-out infinite;
+}
+.sky-twinkle-1 { animation-duration: 4.1s; animation-delay: -1.3s; }
+.sky-twinkle-2 { animation-duration: 2.7s; animation-delay: -2s; }
+@keyframes sky-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.sky-moon {
+  animation: sky-float 8s ease-in-out infinite;
+}
+@keyframes sky-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(8px); }
+}
+.sky-moon-glow {
+  animation: sky-pulse 5s ease-in-out infinite;
+}
+.sky-shooting {
+  opacity: 0;
+  transform-origin: right center;
+  animation: sky-shoot 7s ease-in infinite;
+  animation-delay: 2s;
+}
+@keyframes sky-shoot {
+  0% { opacity: 0; transform: translate(0, 0) rotate(20deg) scaleX(0.3); }
+  3% { opacity: 1; }
+  12% { opacity: 0; transform: translate(160%, 110%) rotate(20deg) scaleX(1); }
+  100% { opacity: 0; transform: translate(160%, 110%) rotate(20deg) scaleX(1); }
+}
+.sky-firefly {
+  animation-name: sky-firefly;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@keyframes sky-firefly {
+  0%, 100% { opacity: 0.15; transform: translate(0, 0); }
+  30% { opacity: 1; transform: translate(10px, -14px); }
+  60% { opacity: 0.4; transform: translate(-8px, -6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky * { animation: none !important; }
+  .sky-shooting { display: none; }
+}

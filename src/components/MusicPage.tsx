@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Loader2, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { ExternalLink, Loader2, Moon, Pause, Play, RotateCcw, SkipBack, SkipForward, Sun } from 'lucide-react';
+import { SkyBackdrop, SkyMode, skyModeNow } from './SkyBackdrop';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MusicSettings,
@@ -117,6 +118,8 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
   const [loadError, setLoadError] = useState(false);
   const [runId, setRunId] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  // Sun by day, moon by night (visitor's clock); the stage button switches it
+  const [sky, setSky] = useState<SkyMode>(skyModeNow);
 
   // ---- Player ----
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -336,6 +339,8 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
         playing={wantPlay && status === 'playing'}
         holdAutoAdvance={wantPlay}
         onTogglePlay={togglePlay}
+        sky={sky}
+        onSkyChange={setSky}
       />
 
       <audio
@@ -595,12 +600,14 @@ interface StageProps {
   /** Don't move to the next card on its own (music is playing) */
   holdAutoAdvance: boolean;
   onTogglePlay: () => void;
+  sky: SkyMode;
+  onSkyChange: (mode: SkyMode) => void;
 }
 
 type Phase = 'loading' | 'intro' | 'ready';
 
 const MusicStage: React.FC<StageProps> = ({
-  songs, failed, isDark, onLoaded, onFront, apiRef, playing, holdAutoAdvance, onTogglePlay,
+  songs, failed, isDark, onLoaded, onFront, apiRef, playing, holdAutoAdvance, onTogglePlay, sky, onSkyChange,
 }) => {
   const [frontCard, setFrontCard] = useState(-1);
   const holdRef = useRef(holdAutoAdvance);
@@ -673,6 +680,8 @@ const MusicStage: React.FC<StageProps> = ({
     let raf = 0;
     let readySignalled = phase === 'ready';
     let frontIdx = -1;
+    let introDone = false;
+    let lastSig = '';
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -714,15 +723,20 @@ const MusicStage: React.FC<StageProps> = ({
             m.lastAdvance = now;
           }
           m.rot += (m.target - m.rot) * Math.min(1, dt * 6);
+          if (Math.abs(m.target - m.rot) < 1e-3) m.rot = m.target;
         }
       }
 
-      if (bgRef.current) {
-        const bgT = clamp((elapsed - RISE_MS * 0.4) / 700, 0, 1);
-        bgRef.current.style.opacity = String(bgT);
-        bgRef.current.style.transform = `scale(${lerp(1.08, 1, easeOut(bgT))})`;
+      // Backdrop fade-in and hint: only touch the DOM while they change
+      if (!introDone) {
+        if (bgRef.current) {
+          const bgT = clamp((elapsed - RISE_MS * 0.4) / 700, 0, 1);
+          bgRef.current.style.opacity = String(bgT);
+          bgRef.current.style.transform = `scale(${lerp(1.08, 1, easeOut(bgT))})`;
+        }
+        if (hintRef.current) hintRef.current.style.opacity = morph >= 1 ? '1' : '0';
+        if (morph >= 1 && elapsed > RISE_MS * 0.4 + 700) introDone = true;
       }
-      if (hintRef.current) hintRef.current.style.opacity = morph >= 1 ? '1' : '0';
 
       if (morph >= 1) {
         const f = (((Math.round(m.target ?? m.rot) % n) + n) % n);
@@ -732,6 +746,14 @@ const MusicStage: React.FC<StageProps> = ({
           onFrontRef.current(ring[f] ?? null);
         }
       }
+
+      // Nothing moved since the last frame: skip all style writes (keeps idle CPU near zero)
+      const sig = `${m.rot.toFixed(4)}|${w}|${h}|${rise}|${morph}`;
+      if (sig === lastSig) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastSig = sig;
 
       const ringY = lerp(h * 0.95 + rr, h * 0.5 + rr * 0.55, rise);
       for (let i = 0; i < n; i++) {
@@ -872,12 +894,25 @@ const MusicStage: React.FC<StageProps> = ({
         style={{ perspective: '900px' }}
       >
         <div ref={bgRef} className="absolute inset-0" style={{ opacity: 0 }}>
-          <StageBackdrop isDark={isDark} />
+          <SkyBackdrop mode={sky} />
         </div>
+
+        {showStage && (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onSkyChange(sky === 'day' ? 'night' : 'day')}
+            aria-label={sky === 'day' ? 'Switch to night sky' : 'Switch to day sky'}
+            title={sky === 'day' ? 'Night' : 'Day'}
+            className="absolute left-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white ring-1 ring-white/30 cursor-pointer transition-transform hover:scale-110 active:scale-95 sm:left-4 sm:top-4"
+          >
+            {sky === 'day' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </button>
+        )}
 
         {empty && showStage && (
           <div className="absolute inset-0 flex items-center justify-center p-8 text-center">
-            <p className={`text-sm ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>No songs here yet — check back soon.</p>
+            <p className={`text-sm ${sky === 'night' ? 'text-zinc-200' : 'text-zinc-700'}`}>No songs here yet — check back soon.</p>
           </div>
         )}
 
@@ -951,41 +986,3 @@ const SongCard: React.FC<{ song: Song; front: boolean; playing: boolean }> = ({ 
     </div>
   );
 };
-
-/** Sky scene drawn with CSS/SVG in the site's own palette. */
-const StageBackdrop: React.FC<{ isDark: boolean }> = ({ isDark }) => (
-  <div
-    className={`absolute inset-0 ${
-      isDark
-        ? 'bg-gradient-to-b from-[#0b1630] via-[#13203d] to-[#1d2b4a]'
-        : 'bg-gradient-to-b from-[#9fd3fb] via-[#C4E3FD] to-[#EEF7FE]'
-    }`}
-  >
-    {isDark ? (
-      <div
-        className="absolute inset-0 opacity-70"
-        style={{
-          backgroundImage:
-            'radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 32% 8%, #fff, transparent), radial-gradient(1.5px 1.5px at 58% 22%, #fff, transparent), radial-gradient(1px 1px at 78% 12%, #fff, transparent), radial-gradient(1px 1px at 88% 34%, #fff, transparent), radial-gradient(1.5px 1.5px at 22% 40%, #fff, transparent), radial-gradient(1px 1px at 46% 46%, #fff, transparent), radial-gradient(1px 1px at 68% 52%, #fff, transparent)',
-        }}
-      />
-    ) : (
-      <>
-        <div className="absolute -top-10 left-[8%] h-40 w-72 rounded-full bg-white/70 blur-2xl" />
-        <div className="absolute top-[18%] right-[6%] h-32 w-64 rounded-full bg-white/60 blur-2xl" />
-        <div className="absolute top-[42%] left-[30%] h-24 w-56 rounded-full bg-white/40 blur-2xl" />
-      </>
-    )}
-    <svg className="absolute inset-x-0 bottom-0 h-[34%] w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
-      <path
-        d="M0 70 C 60 40, 110 50, 160 62 S 260 40, 320 55 S 380 60, 400 50 L400 120 L0 120 Z"
-        fill={isDark ? '#1b3a3a' : '#8fcf9a'}
-        opacity="0.9"
-      />
-      <path
-        d="M0 92 C 70 70, 140 86, 210 80 S 330 70, 400 84 L400 120 L0 120 Z"
-        fill={isDark ? '#12302c' : '#5fae6e'}
-      />
-    </svg>
-  </div>
-);
