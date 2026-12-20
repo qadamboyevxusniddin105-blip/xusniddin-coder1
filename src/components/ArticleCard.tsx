@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { Article } from '../types';
 import { ArrowUpRight } from 'lucide-react';
+import { useImageSrc } from './PostImage';
 
 interface ArticleCardProps {
   article: Article;
@@ -17,6 +18,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   index = 0,
 }) => {
   const isDarkCard = isDarkGlobal;
+  const cover = useImageSrc(article.coverImage?.src);
 
   return (
     <motion.div
@@ -32,7 +34,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       }}
       whileHover={{ y: -6, transition: { duration: 0.2 } }}
       whileTap={{ scale: 0.98 }}
-      className={`group relative rounded-3xl p-6 sm:p-7 min-h-[230px] sm:min-h-[260px] flex flex-col justify-between cursor-pointer overflow-hidden border transition-shadow duration-300 ${
+      className={`group relative rounded-3xl p-6 sm:p-7 min-h-[220px] flex flex-col justify-between cursor-pointer overflow-hidden border transition-shadow duration-300 ${
         isDarkCard
           ? 'bg-gradient-to-br from-[#182032] via-[#141b2b] to-[#0e131d] text-white border-zinc-800 hover:border-zinc-700 shadow-md hover:shadow-2xl hover:shadow-black/60'
           : `${article.cardGradient || 'bg-gradient-to-br from-sky-200 via-blue-100 to-indigo-100'} text-[#111111] border-sky-200/70 shadow-xs hover:shadow-xl hover:shadow-sky-200/50`
@@ -68,8 +70,20 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         </motion.div>
       </div>
 
-      {/* Bottom section: Title & Category */}
-      <div className="mt-8 relative z-10 space-y-2">
+      {/* Cover picture, when the post has one */}
+      {cover.url && (
+        <div className="relative z-10 mt-5 -mx-1 aspect-[16/9] overflow-hidden rounded-2xl">
+          <img
+            src={cover.url}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        </div>
+      )}
+
+      {/* Bottom section: Title, short summary & category */}
+      <div className="mt-6 relative z-10 space-y-2">
         <h3
           className={`text-lg sm:text-xl font-bold tracking-tight leading-snug group-hover:opacity-95 ${
             isDarkCard ? 'text-white' : 'text-[#111111]'
@@ -77,6 +91,11 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         >
           {article.title}
         </h3>
+        {article.summary && (
+          <p className={`line-clamp-2 text-sm leading-relaxed ${isDarkCard ? 'text-zinc-400' : 'text-zinc-600'}`}>
+            {article.summary}
+          </p>
+        )}
         <p
           className={`text-xs sm:text-sm font-medium ${
             isDarkCard ? 'text-zinc-300' : 'text-zinc-600'

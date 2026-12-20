@@ -205,7 +205,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen w-full max-w-full overflow-x-hidden font-sans antialiased transition-colors duration-500 flex flex-col ${
+      className={`min-h-screen w-full max-w-full overflow-x-clip font-sans antialiased transition-colors duration-500 flex flex-col ${
         isDark
           ? 'bg-[#0a0d14] text-zinc-100 selection:bg-[#E2F16D] selection:text-[#111111]'
           : 'bg-[#F9F9FB] text-[#111111] selection:bg-[#E2F16D] selection:text-[#111111]'

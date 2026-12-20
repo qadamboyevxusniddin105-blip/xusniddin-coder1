@@ -221,10 +221,10 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             return (
               <div
                 key={year}
-                className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start"
+                className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start"
               >
                 {/* Vertical timeline layout: Year on the far left in large minimalist font */}
-                <div className="lg:col-span-3 lg:sticky lg:top-24">
+                <div className="lg:col-span-2 lg:sticky lg:top-24">
                   <h2
                     id={`year-heading-${year}`}
                     className={`text-2xl sm:text-3xl font-bold tracking-tight ${
@@ -248,7 +248,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
                 </div>
 
                 {/* Right content: Sub-grouped by Months above 2-column card grid */}
-                <div className="lg:col-span-9 space-y-10">
+                <div className="lg:col-span-10 space-y-10">
                   {monthsInYear.map((month) => {
                     const monthArticles = yearArticles.filter((a) => a.month === month);
                     if (monthArticles.length === 0) return null;
