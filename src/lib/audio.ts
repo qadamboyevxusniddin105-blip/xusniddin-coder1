@@ -1,5 +1,6 @@
 import { Bytes, deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { getImmutableDoc } from './media';
 
 /**
  * Audio files uploaded from the admin panel are split into ~900 KB pieces and
@@ -66,11 +67,11 @@ export function resolveAudio(src: string): Promise<string> {
   let p = cache.get(id);
   if (!p) {
     p = (async () => {
-      const info = (await getDoc(doc(db, COLLECTION, `audio-${id}`))).data();
+      const info = (await getImmutableDoc(doc(db, COLLECTION, `audio-${id}`))).data();
       if (!info || typeof info.chunks !== 'number') throw new Error('Audio topilmadi');
       const parts = await Promise.all(
         Array.from({ length: info.chunks }, async (_, i) => {
-          const d = (await getDoc(doc(db, COLLECTION, `audio-${id}-${i}`))).data();
+          const d = (await getImmutableDoc(doc(db, COLLECTION, `audio-${id}-${i}`))).data();
           if (!(d?.data instanceof Bytes)) throw new Error("Audio to'liq emas");
           return d.data.toUint8Array() as Uint8Array<ArrayBuffer>;
         }),

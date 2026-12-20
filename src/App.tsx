@@ -8,7 +8,6 @@ import { HaqidaModal } from './components/InfoModals';
 import { Footer } from './components/Footer';
 import { MusicPage } from './components/MusicPage';
 import { Article, CategoryFilter } from './types';
-import { testFirebaseConnection } from './lib/firebase';
 import { BUILT_IN_POSTS, mergePosts, subscribePosts } from './lib/posts';
 import { recordView } from './lib/stats';
 
@@ -95,11 +94,6 @@ export default function App() {
     }
     window.history.replaceState({}, '', url.toString());
   }, [selectedArticle]);
-
-  // Test Firebase Firestore connection on boot
-  useEffect(() => {
-    testFirebaseConnection();
-  }, []);
 
   const toggleDarkMode = () => {
     setIsDark((prev) => !prev);

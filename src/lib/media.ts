@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { DocumentReference, doc, getDoc, getDocFromCache, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 
 /**
@@ -8,9 +8,24 @@ import { db } from './firebase';
  */
 const MEDIA_COLLECTION = 'site';
 const MEDIA_PREFIX = 'media-';
-const MAX_SIDE = 1600;
-/** Keep well under Firestore's 1 MiB document limit. */
-const MAX_BYTES = 700 * 1024;
+const MAX_SIDE = 1280;
+/** Small enough to keep reads cheap; well under the 1 MiB document limit. */
+const MAX_BYTES = 350 * 1024;
+
+/**
+ * Uploaded images and audio never change, so read them from the browser's
+ * Firestore cache when possible and only go to the server the first time.
+ * These documents are large, so this saves most of the daily read quota.
+ */
+export async function getImmutableDoc(ref: DocumentReference) {
+  try {
+    const cached = await getDocFromCache(ref);
+    if (cached.exists()) return cached;
+  } catch {
+    /* not cached yet */
+  }
+  return getDoc(ref);
+}
 
 export const isMediaRef = (src: string) => src.startsWith('media:');
 
@@ -83,7 +98,7 @@ export function resolveImageSrc(src: string): Promise<string> {
   const id = src.slice('media:'.length);
   let p = mediaCache.get(id);
   if (!p) {
-    p = getDoc(doc(db, MEDIA_COLLECTION, id)).then((snap) => {
+    p = getImmutableDoc(doc(db, MEDIA_COLLECTION, id)).then((snap) => {
       const data = snap.data()?.data;
       if (typeof data !== 'string') throw new Error('Rasm topilmadi');
       return data;

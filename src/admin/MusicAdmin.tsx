@@ -147,8 +147,8 @@ export const MusicAdmin: React.FC = () => {
     setError('');
     setCoverBusy(true);
     try {
-      // 800 px is plenty for a card; keeps the saved image small
-      const ref = await uploadImage(file, 800);
+      // 500 px is plenty for a card; small images keep the daily read quota low
+      const ref = await uploadImage(file, 500);
       setDraft((d) => (d ? { ...d, cover: ref } : d));
     } catch (err) {
       setError(errorText(err));
