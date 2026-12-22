@@ -1,5 +1,5 @@
 /**
- * Tap an empty spot three times: the page cracks like glass, a hole opens and
+ * The welcome show: the page cracks like glass in three blows, a hole opens and
  * butterflies pour out of it, then the page heals itself.
  *
  * Two canvases, so scrolling and idle time stay cheap:
@@ -8,10 +8,9 @@
  */
 
 export interface ButterflyCrack {
-  /** Hit the page at viewport coordinates. */
-  hit(clientX: number, clientY: number): void;
-  /** True when a crack is waiting for the next tap near this point. */
-  isNear(clientX: number, clientY: number): boolean;
+  /** Break the page at viewport coordinates. */
+  play(clientX: number, clientY: number): void;
+  /** Stop at once and remove everything. */
   destroy(): void;
 }
 
@@ -47,7 +46,6 @@ interface Crack {
   healing: boolean;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
-  hint: HTMLDivElement;
 }
 
 interface Shard {
@@ -90,9 +88,7 @@ interface Dust {
 
 const TAU = Math.PI * 2;
 const REACH = [0, 0.5, 0.8, 1];
-const HINTS = ['', 'Tap again', 'Once more!'];
-const NEAR = 80; // px: a tap this close continues the same crack
-const FORGET_MS = 4500; // an unfinished crack heals after this
+const BLOW_GAP_MS = 620;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -359,12 +355,14 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
   let shards: Shard[] = [];
   let butterflies: Butterfly[] = [];
   let dust: Dust[] = [];
-  /** Release times (ms) of butterflies still behind the page */
+  /** Release times (on `clock`) of butterflies still behind the page */
   let queue: number[] = [];
   let released = 0;
   let raf = 0;
   let last = 0;
-  let forget = 0;
+  let blows: number[] = [];
+  /** Milliseconds of animation shown so far; stands still in a background tab */
+  let clock = 0;
 
   const holeOnScreen = (c: Crack): [number, number] => {
     const r = layer.getBoundingClientRect();
@@ -474,14 +472,15 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
     });
   };
 
-  const stepAir = (now: number, dt: number) => {
+  const stepAir = (dt: number) => {
     if (!air) return;
+    clock += dt * 1000;
     const { g, w, h } = air;
     const dark = isDark();
     g.clearRect(0, 0, w, h);
 
     if (crack && !crack.healing) {
-      while (queue.length && queue[0] <= now) {
+      while (queue.length && queue[0] <= clock) {
         queue.shift();
         release(crack, released++);
       }
@@ -618,9 +617,7 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
 
   const removeCrack = () => {
     if (!crack) return;
-    window.clearTimeout(forget);
     crack.canvas.remove();
-    crack.hint.remove();
     crack = null;
     queue = [];
   };
@@ -628,11 +625,10 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
   const heal = () => {
     if (!crack || crack.healing) return;
     crack.healing = true;
-    crack.hint.classList.remove('crack-hint-on');
     crack.from = crack.reach;
     crack.to = 0;
     crack.t0 = performance.now();
-    crack.duration = crack.level === 3 ? 1500 : 800;
+    crack.duration = 1500;
     wake();
   };
 
@@ -646,12 +642,7 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
     const y = clientY - box.top;
     canvas.className = 'crack-glass';
     canvas.style.cssText = `left:${x - radius}px;top:${y - radius}px;width:${radius * 2}px;height:${radius * 2}px`;
-    const hint = document.createElement('div');
-    hint.className = 'crack-hint';
-    // Keep the label on screen when the tap is near an edge
-    hint.style.left = `${Math.min(box.width - 62, Math.max(62, x))}px`;
-    hint.style.top = `${clientY > window.innerHeight - 120 ? y - 92 : y + 62}px`;
-    layer.append(canvas, hint);
+    layer.append(canvas);
     crack = {
       x,
       y,
@@ -668,7 +659,6 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
       healing: false,
       canvas,
       ctx,
-      hint,
     };
   };
 
@@ -688,7 +678,7 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
     if (crack?.healing && crack.reach === 0) removeCrack();
 
     if (air) {
-      stepAir(now, dt);
+      stepAir(dt);
       if (shards.length || butterflies.length || dust.length || queue.length) busy = true;
       else closeAir();
     }
@@ -706,64 +696,47 @@ export function createButterflyCrack(layer: HTMLElement): ButterflyCrack {
     raf = requestAnimationFrame(frame);
   }
 
-  const isNear = (clientX: number, clientY: number) => {
-    if (!crack || crack.healing) return false;
-    const [hx, hy] = holeOnScreen(crack);
-    return Math.hypot(clientX - hx, clientY - hy) < NEAR;
+  const blow = () => {
+    if (!crack) return;
+    const c = crack;
+    c.level++;
+    c.from = c.reach;
+    c.to = REACH[c.level];
+    c.t0 = performance.now();
+    openAir();
+
+    const n = c.hole.length;
+    if (c.level === 1) {
+      chips(c, 8);
+    } else if (c.level === 2) {
+      const first = Math.floor(rand(0, n));
+      const pieces = [0, 1, 6, 11, 12].map((k) => (first + k) % n);
+      pieces.forEach((i) => c.open.add(i));
+      dropShards(c, pieces);
+      chips(c, 10);
+    } else {
+      const pieces = c.hole.map((_, i) => i).filter((i) => !c.open.has(i));
+      pieces.forEach((i) => c.open.add(i));
+      dropShards(c, pieces);
+      chips(c, 18);
+      // A scout first, then the rest in a growing stream
+      const count = window.innerWidth < 640 ? 18 : 28;
+      released = 0;
+      queue = Array.from({ length: count }, (_, i) => clock + (i ? 1100 + 4300 * (i / count) ** 0.8 : 380));
+    }
+    wake();
   };
 
   return {
-    isNear,
-
-    hit(clientX, clientY) {
-      if (crack && (crack.level === 3 || crack.healing)) {
-        // Let a running show finish; a fading small crack just makes room
-        if (crack.level === 3) return;
-        removeCrack();
-      }
-      if (crack && !isNear(clientX, clientY)) removeCrack();
-      if (!crack) startCrack(clientX, clientY);
-      const c = crack!;
-      c.level++;
-      c.from = c.reach;
-      c.to = REACH[c.level];
-      c.t0 = performance.now();
-      openAir();
-      navigator.vibrate?.(c.level === 3 ? [18, 40, 28] : 12);
-
-      const n = c.hole.length;
-      if (c.level === 1) {
-        chips(c, 8);
-      } else if (c.level === 2) {
-        const first = Math.floor(rand(0, n));
-        const pieces = [0, 1, 6, 11, 12].map((k) => (first + k) % n);
-        pieces.forEach((i) => c.open.add(i));
-        dropShards(c, pieces);
-        chips(c, 10);
-      } else {
-        const pieces = c.hole.map((_, i) => i).filter((i) => !c.open.has(i));
-        pieces.forEach((i) => c.open.add(i));
-        dropShards(c, pieces);
-        chips(c, 18);
-        // A scout first, then the rest in a growing stream
-        const count = window.innerWidth < 640 ? 18 : 28;
-        const t = performance.now();
-        released = 0;
-        queue = Array.from({ length: count }, (_, i) => t + (i ? 1100 + 4300 * (i / count) ** 0.8 : 380));
-      }
-
-      window.clearTimeout(forget);
-      if (c.level < 3) {
-        c.hint.textContent = HINTS[c.level];
-        requestAnimationFrame(() => c.hint.classList.add('crack-hint-on'));
-        forget = window.setTimeout(heal, FORGET_MS);
-      } else {
-        c.hint.classList.remove('crack-hint-on');
-      }
-      wake();
+    play(clientX, clientY) {
+      if (crack) return;
+      startCrack(clientX, clientY);
+      blow();
+      blows = [1, 2].map((i) => window.setTimeout(blow, i * BLOW_GAP_MS));
     },
 
     destroy() {
+      blows.forEach((id) => window.clearTimeout(id));
       cancelAnimationFrame(raf);
       raf = 0;
       removeCrack();

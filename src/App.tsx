@@ -200,7 +200,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative touch-manipulation min-h-screen w-full max-w-full overflow-x-clip font-sans antialiased transition-colors duration-500 flex flex-col ${
+      className={`relative min-h-screen w-full max-w-full overflow-x-clip font-sans antialiased transition-colors duration-500 flex flex-col ${
         isDark
           ? 'bg-[#0a0d14] text-zinc-100 selection:bg-[#E2F16D] selection:text-[#111111]'
           : 'bg-[#F9F9FB] text-[#111111] selection:bg-[#E2F16D] selection:text-[#111111]'
@@ -248,8 +248,8 @@ export default function App() {
         isDark={isDark}
       />
 
-      {/* Tap an empty spot three times: the page cracks and butterflies fly out */}
-      <ButterflyLayer enabled={!selectedArticle && !isHaqidaOpen} pageKey={view} />
+      {/* On arrival the page cracks by itself and butterflies fly out */}
+      <ButterflyLayer enabled={view === 'home' && !selectedArticle && !isHaqidaOpen} />
 
       {/* Article Reader Drawer */}
       <AnimatePresence>

@@ -2,61 +2,58 @@ import React, { useEffect, useRef } from 'react';
 import { createButterflyCrack } from '../lib/butterflyCrack';
 
 interface ButterflyLayerProps {
-  /** Off while a drawer or dialog covers the page */
+  /** True while the home page is in front, with no drawer or dialog over it */
   enabled: boolean;
-  /** Changing this clears the crack, e.g. when another page is shown */
-  pageKey: string;
 }
 
-const CONTROLS =
-  'a, button, input, textarea, select, label, summary, img, video, audio, iframe, header, nav, [role], [contenteditable], [data-no-crack]';
+/** Let the title finish flipping in before the page breaks. */
+const START_DELAY_MS = 2200;
 
-/** Only plain page background and text count, never something the visitor meant to use. */
-function isEmptySpot(target: EventTarget | null): target is Element {
-  // Menus and dialogs are rendered outside <main>, so their backdrops are left alone
-  if (!(target instanceof Element) || !target.closest('main, footer') || target.closest(CONTROLS)) return false;
-  const { cursor } = getComputedStyle(target);
-  return cursor === 'auto' || cursor === 'default' || cursor === 'text';
+/** Once per page load, not again when the visitor comes back from an article. */
+let played = false;
+
+/** An empty part of the hero card, clear of its text; elsewhere on screen if it is scrolled away. */
+function pickSpot(): [number, number] {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const card = document.getElementById('hero-section')?.firstElementChild?.getBoundingClientRect();
+  if (!card || card.bottom < 180) return [w * 0.7, h * 0.6];
+  return w < 768
+    ? [card.left + card.width * 0.72, Math.min(card.bottom - 8, h * 0.8)]
+    : [card.left + card.width * 0.84, Math.min(card.top + card.height * 0.74, h * 0.8)];
 }
 
 /**
- * Easter egg: tap an empty spot three times to break the page and free the butterflies.
+ * Welcome show: shortly after the home page opens it cracks by itself, butterflies
+ * fly out and it heals. Needs no input and never catches any.
  * Must be placed directly inside the `relative` page root, which it covers.
  */
-export const ButterflyLayer: React.FC<ButterflyLayerProps> = ({ enabled, pageKey }) => {
+export const ButterflyLayer: React.FC<ButterflyLayerProps> = ({ enabled }) => {
   const layerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const layer = layerRef.current;
-    if (!enabled || !layer || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (played || !enabled || !layer || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const effect = createButterflyCrack(layer);
-    let down = { x: 0, y: 0, typing: false };
+    let timer = 0;
 
-    // Capture phase: decide before React closes a menu or dialog under the same tap
-    const onDown = (e: PointerEvent) => {
-      const typing = document.activeElement?.matches('input, textarea, select') ?? false;
-      down = { x: e.clientX, y: e.clientY, typing };
+    // A tab opened in the background waits until it is looked at
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (played || document.hidden) return;
+      timer = window.setTimeout(() => {
+        played = true;
+        effect.play(...pickSpot());
+      }, START_DELAY_MS);
     };
-    const onClick = (e: MouseEvent) => {
-      if (e.button !== 0 || e.detail === 0 || down.typing || !isEmptySpot(e.target)) return;
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return; // text selection drag
-      effect.hit(e.clientX, e.clientY);
-    };
-    // Repeated clicks on a crack should not select the text under it
-    const onMouseDown = (e: MouseEvent) => {
-      if (e.detail > 1 && effect.isNear(e.clientX, e.clientY) && isEmptySpot(e.target)) e.preventDefault();
-    };
-
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('mousedown', onMouseDown, true);
-    document.addEventListener('click', onClick, true);
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
     return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('mousedown', onMouseDown, true);
-      document.removeEventListener('click', onClick, true);
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
       effect.destroy();
     };
-  }, [enabled, pageKey]);
+  }, [enabled]);
 
   return <div ref={layerRef} aria-hidden="true" className="crack-layer" />;
 };

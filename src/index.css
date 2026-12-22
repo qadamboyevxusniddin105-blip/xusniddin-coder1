@@ -300,7 +300,7 @@ html.dark * {
   .sky-shooting { display: none; }
 }
 
-/* ---------- Butterfly crack (easter egg) ---------- */
+/* ---------- Butterfly crack (welcome show) ---------- */
 .crack-layer {
   position: absolute;
   inset: 0;
@@ -319,24 +319,4 @@ html.dark * {
   top: 0;
   left: 0;
   max-width: none;
-}
-
-.crack-hint {
-  position: absolute;
-  padding: 0.3rem 0.8rem;
-  border-radius: 9999px;
-  background: #E2F16D;
-  color: #111111;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.45);
-  opacity: 0;
-  transform: translate(-50%, 6px) scale(0.9);
-  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.crack-hint-on {
-  opacity: 1;
-  transform: translate(-50%, 0) scale(1);
 }
