@@ -7,6 +7,7 @@ import { ArticleDrawer } from './components/ArticleDrawer';
 import { HaqidaModal } from './components/InfoModals';
 import { Footer } from './components/Footer';
 import { MusicPage } from './components/MusicPage';
+import { ButterflyLayer } from './components/ButterflyLayer';
 import { Article, CategoryFilter } from './types';
 import { BUILT_IN_POSTS, mergePosts, subscribePosts } from './lib/posts';
 import { recordView } from './lib/stats';
@@ -199,7 +200,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen w-full max-w-full overflow-x-clip font-sans antialiased transition-colors duration-500 flex flex-col ${
+      className={`relative touch-manipulation min-h-screen w-full max-w-full overflow-x-clip font-sans antialiased transition-colors duration-500 flex flex-col ${
         isDark
           ? 'bg-[#0a0d14] text-zinc-100 selection:bg-[#E2F16D] selection:text-[#111111]'
           : 'bg-[#F9F9FB] text-[#111111] selection:bg-[#E2F16D] selection:text-[#111111]'
@@ -246,6 +247,9 @@ export default function App() {
         onMusicClick={openMusic}
         isDark={isDark}
       />
+
+      {/* Tap an empty spot three times: the page cracks and butterflies fly out */}
+      <ButterflyLayer enabled={!selectedArticle && !isHaqidaOpen} pageKey={view} />
 
       {/* Article Reader Drawer */}
       <AnimatePresence>
