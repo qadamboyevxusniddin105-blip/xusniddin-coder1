@@ -104,7 +104,9 @@ html.dark * {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+/* Repeated for dark mode, where `html.dark *` above would win */
+.no-scrollbar,
+html.dark .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
