@@ -8,6 +8,8 @@ import { HaqidaModal } from './components/InfoModals';
 import { Footer } from './components/Footer';
 import { MusicPage } from './components/MusicPage';
 import { ButterflyLayer } from './components/ButterflyLayer';
+import { NewYearCountdown } from './components/NewYearCountdown';
+import { NewYearShow, useNewYearShow } from './components/NewYearShow';
 import { Article, CategoryFilter } from './types';
 import { BUILT_IN_POSTS, mergePosts, subscribePosts } from './lib/posts';
 import { recordView } from './lib/stats';
@@ -183,6 +185,9 @@ export default function App() {
     }
   };
 
+  // New Year fireworks: open by themselves at midnight, or from the card above the footer
+  const newYear = useNewYearShow();
+
   // Previous / Next article navigation
   const currentIndex = selectedArticle
     ? articles.findIndex((a) => a.id === selectedArticle.id)
@@ -239,6 +244,8 @@ export default function App() {
         )}
       </main>
 
+      <NewYearCountdown isDark={isDark} onPlay={newYear.play} />
+
       {/* Clean Minimalist Footer */}
       <Footer
         onHomeClick={scrollToHome}
@@ -249,7 +256,7 @@ export default function App() {
       />
 
       {/* On arrival the page cracks by itself and butterflies fly out */}
-      <ButterflyLayer enabled={view === 'home' && !selectedArticle && !isHaqidaOpen} />
+      <ButterflyLayer enabled={view === 'home' && !selectedArticle && !isHaqidaOpen && !newYear.isOpen} />
 
       {/* Article Reader Drawer */}
       <AnimatePresence>
@@ -274,6 +281,11 @@ export default function App() {
         {isHaqidaOpen && (
           <HaqidaModal key="about-modal" onClose={closeHaqida} isDark={isDark} />
         )}
+      </AnimatePresence>
+
+      {/* New Year fireworks, above everything */}
+      <AnimatePresence>
+        {newYear.isOpen && <NewYearShow key="new-year" onClose={newYear.close} />}
       </AnimatePresence>
     </div>
   );
