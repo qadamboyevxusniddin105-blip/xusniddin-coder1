@@ -197,7 +197,6 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               <p lang="uz" className="leading-tight font-bold tracking-tight">
                 Yangi <span className="font-serif-italic font-normal text-[#ffe0a3]">{year}-yil</span> muborak!
               </p>
-              <p className="mt-[0.3em] text-[max(0.4em,0.875rem)] text-white/85">Happy New Year from xusniddin coder</p>
             </motion.div>
           )}
         </AnimatePresence>
