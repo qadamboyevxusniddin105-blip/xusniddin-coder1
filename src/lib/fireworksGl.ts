@@ -2,11 +2,11 @@
  * Draws the fireworks scene with WebGL2, in linear HDR light:
  *  1. trails:  streaks added to a buffer that slowly fades, blue first, so tails cool to amber
  *  2. scene:   trails plus the burning heads
- *  3. bloom:   the scene blurred at six sizes; the widest one is the light falling on smoke and buildings
+ *  3. bloom:   the scene blurred at six sizes; the widest one is the light falling on smoke and snow
  *  4. smoke:   noisy puffs at quarter size
- *  5. final:   sky, stars, smoke, fire, skyline and the rippling reflection in the water
+ *  5. final:   sky, stars, smoke, fire, the snowy village and its rippling reflection in the water
  */
-import { SKYLINE, SKYLINE_H, SKYLINE_W } from './skyline';
+import { drawVillage, VILLAGE_H, VILLAGE_W } from './winterVillage';
 
 /** x0 y0 x1 y1 | r g b size | trail head */
 export const SPARK_FLOATS = 10;
@@ -143,7 +143,7 @@ void main() {
 
 const FINAL_FS = `${HEAD}
 in vec2 vUv;
-uniform sampler2D uScene, uBloom, uAmb, uSmoke, uSkyline;
+uniform sampler2D uScene, uBloom, uAmb, uSmoke, uVillage;
 uniform vec2 uRes, uSkySize;
 uniform float uHor, uTime;
 out vec4 o;
@@ -172,9 +172,11 @@ vec3 sky(vec2 p, float stars) {
 
   vec2 k = vec2((p.x - uRes.x * .5) / uSkySize.x + .5, (p.y - uHor) / uSkySize.y);
   if (k.y < 1.) {
-    vec4 t = texture(uSkyline, vec2(k.x, 1. - k.y));
-    vec3 wall = vec3(.0035, .0045, .011) + amb * (.05 + .13 * k.y);
-    c = mix(c, wall + t.r * vec3(1., .42, .1) * (.46 - .5 * k.y), t.a);
+    vec4 t = texture(uVillage, vec2(k.x, 1. - k.y));
+    // Snow takes the colour of whatever burns above it
+    vec3 wall = vec3(.0032, .0046, .0105) + amb * .06;
+    wall += t.g * (vec3(.055, .075, .135) + amb * .7);
+    c = mix(c, wall + t.r * vec3(1., .43, .1) * .75, t.a);
   }
   return c;
 }
@@ -206,23 +208,6 @@ void main() {
   c *= 1. - dot(v, v) * .3;
   o = vec4(c + (hash(gl_FragCoord.xy) - .5) / 255., 1);
 }`;
-
-/** The skyline as a texture: alpha is the building, red is lamplight in its arches. */
-function drawSkyline(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = SKYLINE_W;
-  c.height = SKYLINE_H;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#000';
-  g.fill(new Path2D(SKYLINE.solid));
-  const lamp = g.createLinearGradient(0, SKYLINE_H, 0, SKYLINE_H - 140);
-  lamp.addColorStop(0, '#ff0000');
-  lamp.addColorStop(0.5, '#a00000');
-  lamp.addColorStop(1, '#480000');
-  g.fillStyle = lamp;
-  g.fill(new Path2D(SKYLINE.lit));
-  return c;
-}
 
 const MIPS = 6;
 
@@ -298,10 +283,10 @@ export function createRenderer(canvas: HTMLCanvasElement, view: View, maxSparks:
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   };
-  const skylineTex = gl.createTexture()!;
-  setTexture(skylineTex, gl.LINEAR_MIPMAP_LINEAR);
+  const villageTex = gl.createTexture()!;
+  setTexture(villageTex, gl.LINEAR_MIPMAP_LINEAR);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawSkyline());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawVillage());
   gl.generateMipmap(gl.TEXTURE_2D);
 
   const target = (w: number, h: number): Target => {
@@ -370,7 +355,7 @@ export function createRenderer(canvas: HTMLCanvasElement, view: View, maxSparks:
       gl.blendColor(0.5 ** (dt / 0.3), 0.5 ** (dt / 0.21), 0.5 ** (dt / 0.16), 1);
       gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
       copy.use();
-      bind(copy, 'uTex', 0, skylineTex);
+      bind(copy, 'uTex', 0, villageTex);
       full();
 
       gl.blendFunc(gl.ONE, gl.ONE);
@@ -440,11 +425,11 @@ export function createRenderer(canvas: HTMLCanvasElement, view: View, maxSparks:
       bind(final, 'uBloom', 1, mips[0].tex);
       bind(final, 'uAmb', 2, mips[MIPS - 2].tex);
       bind(final, 'uSmoke', 3, smoke.tex);
-      bind(final, 'uSkyline', 4, skylineTex);
+      bind(final, 'uVillage', 4, villageTex);
       gl.uniform2f(final.u('uRes'), W, H);
       // As tall as the scene allows, but never wider than the monuments can fill
-      const skyH = Math.min((H - hor) * 0.2, (W * 0.98 * SKYLINE_H) / 1000);
-      gl.uniform2f(final.u('uSkySize'), (skyH * SKYLINE_W) / SKYLINE_H, skyH);
+      const skyH = Math.min((H - hor) * 0.2, (W * 0.98 * VILLAGE_H) / 1000);
+      gl.uniform2f(final.u('uSkySize'), (skyH * VILLAGE_W) / VILLAGE_H, skyH);
       gl.uniform1f(final.u('uHor'), hor);
       gl.uniform1f(final.u('uTime'), time);
       full();

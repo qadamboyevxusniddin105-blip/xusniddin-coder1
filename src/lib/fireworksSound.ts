@@ -41,7 +41,7 @@ function finish(d: Float32Array, rate: number, peak: number): void {
   for (let i = 0; i < d.length; i++) d[i] *= (peak / max) * Math.min(1, (d.length - 1 - i) / fade);
 }
 
-/** Copies thrown back by the buildings: later, softer and duller. */
+/** Copies thrown back by the hills and houses: later, softer and duller. */
 function echo(d: Float32Array, rate: number, taps: [delay: number, gain: number, cutoff: number][]): void {
   const dry = d.slice();
   for (const [delay, gain, cutoff] of taps) {

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Sparkles } from 'lucide-react';
 import { getNewYear, timeLeft } from '../lib/newYear';
-import { SKYLINE, SKYLINE_H, SKYLINE_W } from '../lib/skyline';
+import { WinterScene } from './WinterScene';
 
 interface NewYearCountdownProps {
   isDark?: boolean;
@@ -65,21 +65,13 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
   return (
     <section id="new-year" aria-labelledby="new-year-title" className="w-full max-w-6xl mx-auto px-4 sm:px-6 mt-16">
       <div
-        className={`relative overflow-hidden rounded-3xl sm:rounded-[36px] border px-3 sm:px-12 pt-12 sm:pt-16 pb-36 sm:pb-52 text-center shadow-sm transition-colors duration-500 ${
+        className={`relative overflow-hidden rounded-3xl sm:rounded-[36px] border ny-card px-3 sm:px-12 pt-12 sm:pt-16 text-center shadow-sm transition-colors duration-500 ${
           isDark
             ? 'bg-gradient-to-b from-[#0b1020] via-[#111a33] to-[#2a2a4a] border-zinc-800/80 shadow-black/50'
             : 'bg-gradient-to-b from-[#C4E3FD] via-[#D8ECFE] to-[#F3F9FF] border-sky-200/60'
         }`}
       >
-        <svg
-          aria-hidden="true"
-          viewBox={`0 0 ${SKYLINE_W} ${SKYLINE_H}`}
-          preserveAspectRatio="xMidYMax slice"
-          className="absolute inset-x-0 bottom-0 w-full h-24 sm:h-36 pointer-events-none"
-        >
-          <path d={SKYLINE.solid} className={`transition-colors duration-500 ${isDark ? 'fill-[#070a13]' : 'fill-[#8FBDE6]'}`} />
-          <path d={SKYLINE.lit} className={`transition-colors duration-500 ${isDark ? 'fill-[#f2b45c]' : 'fill-[#E6F3FE]'}`} />
-        </svg>
+        <WinterScene />
 
         <div className="relative">
           <h2
