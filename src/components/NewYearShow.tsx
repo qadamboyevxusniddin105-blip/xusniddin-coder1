@@ -4,6 +4,7 @@ import { Volume2, VolumeX, X } from 'lucide-react';
 import { createFireworks, SHOW_END, yearLayout, type FireworksShow } from '../lib/fireworks';
 import { playSound, setMuted, startSound, stopSound, unlockSound, type SoundState } from '../lib/fireworksSound';
 import { getNewYear, isShowDue, isShowNear, markSeen } from '../lib/newYear';
+import { siteNow } from '../lib/siteClock';
 
 /** Seconds of empty night sky before the rockets, when the show is not waiting for midnight. */
 const INTRO_S = 3.6;
@@ -20,7 +21,7 @@ export function useNewYearShow() {
     if (isOpen) return;
     const check = () => {
       // A hidden tab waits until it is looked at
-      if (!document.hidden && !reducedMotion() && isShowDue(Date.now())) setIsOpen(true);
+      if (!document.hidden && !reducedMotion() && isShowDue(siteNow())) setIsOpen(true);
     };
     const timer = window.setInterval(check, 500);
     return () => window.clearInterval(timer);
@@ -31,7 +32,7 @@ export function useNewYearShow() {
   useEffect(() => {
     if (isOpen) return;
     const allow = () => {
-      if (isShowNear(Date.now()) && !reducedMotion()) unlockSound();
+      if (isShowNear(siteNow()) && !reducedMotion()) unlockSound();
     };
     const events = ['click', 'touchend', 'keydown'] as const;
     events.forEach((e) => window.addEventListener(e, allow, { capture: true, passive: true }));
@@ -43,7 +44,8 @@ export function useNewYearShow() {
     setIsOpen(true);
   }, []);
   const close = useCallback(() => {
-    markSeen(getNewYear(Date.now()).year);
+    const now = siteNow();
+    if (now !== null) markSeen(getNewYear(now).year);
     setIsOpen(false);
   }, []);
   return { isOpen, play, close };
@@ -54,7 +56,8 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const skyRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [{ year, startAt }] = useState(() => {
-    const now = Date.now();
+    // The show only opens once the server's time is known
+    const now = siteNow()!;
     const { year, midnight } = getNewYear(now);
     return { year, startAt: midnight > now ? Math.min(-3, (now - midnight) / 1000) : -INTRO_S };
   });

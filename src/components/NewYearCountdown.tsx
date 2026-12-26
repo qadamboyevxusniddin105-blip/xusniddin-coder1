@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Sparkles } from 'lucide-react';
 import { getNewYear, timeLeft } from '../lib/newYear';
+import { siteNow } from '../lib/siteClock';
 import { WinterScene } from './WinterScene';
 
 interface NewYearCountdownProps {
@@ -9,14 +10,18 @@ interface NewYearCountdownProps {
   onPlay: () => void;
 }
 
-/** The current time, updated exactly when the second changes. */
-function useSecond(): number {
-  const [now, setNow] = useState(() => Date.now());
+/** The server's time, updated exactly when the second changes; null until it is known. */
+function useSecond(): number | null {
+  const [now, setNow] = useState(siteNow);
   useEffect(() => {
     let timer = 0;
     const tick = () => {
-      const time = Date.now();
+      const time = siteNow();
       setNow(time);
+      if (time === null) {
+        timer = window.setTimeout(tick, 150);
+        return;
+      }
       const left = getNewYear(time).midnight - time;
       timer = window.setTimeout(tick, (((left % 1000) + 1000) % 1000) + 10);
     };
@@ -52,13 +57,14 @@ const accent = 'font-serif-italic font-normal bg-clip-text text-transparent bg-g
 export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = false, onPlay }) => {
   const now = useSecond();
   const still = useReducedMotion() ?? false;
-  const { year, midnight, arrived } = getNewYear(now);
-  const left = timeLeft(now, midnight);
+  const newYear = now === null ? null : getNewYear(now);
+  const arrived = newYear?.arrived ?? false;
+  const left = newYear && now !== null ? timeLeft(now, newYear.midnight) : null;
   const units = [
-    { label: 'day', value: left.days },
-    { label: 'hour', value: left.hours },
-    { label: 'minute', value: left.minutes },
-    { label: 'second', value: left.seconds },
+    { label: 'day', value: left?.days },
+    { label: 'hour', value: left?.hours },
+    { label: 'minute', value: left?.minutes },
+    { label: 'second', value: left?.seconds },
   ];
   const gradient = isDark ? 'from-sky-300 via-indigo-300 to-sky-200' : 'from-sky-500 via-indigo-500 to-indigo-400';
 
@@ -79,7 +85,7 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
             className={`text-3xl sm:text-5xl font-bold tracking-tight ${isDark ? 'text-white' : 'text-[#111111]'}`}
           >
             {arrived ? 'Happy ' : 'Countdown to '}
-            <span className={`${accent} ${gradient}`}>{arrived ? 'New Year' : year}</span>
+            <span className={`${accent} ${gradient}`}>{arrived ? 'New Year' : newYear?.year ?? 'New Year'}</span>
           </h2>
 
           {arrived ? (
@@ -89,7 +95,7 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
                   isDark ? 'text-white' : 'text-[#111111]'
                 }`}
               >
-                {year}
+                {newYear?.year}
               </p>
               <button
                 type="button"
@@ -104,7 +110,11 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
             <>
               <div
                 role="timer"
-                aria-label={`${left.days} days, ${left.hours} hours and ${left.minutes} minutes until ${year}`}
+                aria-label={
+                  left
+                    ? `${left.days} days, ${left.hours} hours and ${left.minutes} minutes until ${newYear?.year}`
+                    : 'Loading the time left until New Year'
+                }
                 className="mt-8 sm:mt-10 mx-auto grid max-w-3xl grid-cols-4"
               >
                 {units.map(({ label, value }) => (
@@ -114,7 +124,7 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
                         isDark ? 'text-white' : 'text-[#111111]'
                       }`}
                     >
-                      {[...String(value).padStart(2, '0')].map((d, i, all) => (
+                      {[...(value === undefined ? '--' : String(value).padStart(2, '0'))].map((d, i, all) => (
                         <Digit key={all.length - i} value={d} still={still} />
                       ))}
                     </div>
@@ -125,7 +135,7 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
                 ))}
               </div>
               <p className={`mt-8 text-sm sm:text-base text-balance ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
-                Be here at midnight on January 1 to see the fireworks.
+                Be here at midnight on January 1, Tashkent time, to see the fireworks.
               </p>
             </>
           )}
