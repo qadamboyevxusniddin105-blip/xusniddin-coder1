@@ -64,10 +64,10 @@ export const SkyBackdrop: React.FC<{ mode: SkyMode }> = ({ mode }) => {
       <div className={`sky-layer ${day ? 'sky-on' : ''}`} aria-hidden="true">
         <div className="absolute inset-0 bg-gradient-to-b from-[#4aa8f0] via-[#8ccdf8] to-[#e4f4ff]" />
         {/* warm light around the sun */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_18%,rgba(255,236,170,0.75),rgba(255,236,170,0)_45%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_29%,rgba(255,236,170,0.7),rgba(255,236,170,0)_38%)]" />
 
         {/* Sun */}
-        <div className="absolute right-[9%] top-[7%] aspect-square w-[15%] min-w-[64px] max-w-[150px]">
+        <div className="absolute left-[64%] top-[23.5%] aspect-square w-[12%]">
           <div className="sky-sun-glow absolute -inset-[70%] rounded-full bg-[radial-gradient(circle,rgba(255,226,120,0.55),rgba(255,226,120,0)_65%)]" />
           <svg viewBox="-50 -50 100 100" className="sky-sun-rays absolute -inset-[45%] h-[190%] w-[190%]">
             {Array.from({ length: 12 }, (_, i) => (
@@ -78,14 +78,14 @@ export const SkyBackdrop: React.FC<{ mode: SkyMode }> = ({ mode }) => {
         </div>
 
         {/* Drifting clouds */}
-        <div className="sky-drift absolute inset-x-0 top-[12%]" style={{ animationDuration: '70s', animationDelay: '-20s' }}>
-          <Cloud className="w-[24%] min-w-[110px] opacity-95 drop-shadow-[0_6px_10px_rgba(80,140,200,0.18)]" fill="#ffffff" />
+        <div className="sky-drift absolute inset-x-0 top-[19%]" style={{ animationDuration: '70s', animationDelay: '-20s' }}>
+          <Cloud className="w-[22%] opacity-95 drop-shadow-[0_6px_10px_rgba(80,140,200,0.18)]" fill="#ffffff" />
         </div>
         <div className="sky-drift absolute inset-x-0 top-[30%]" style={{ animationDuration: '95s', animationDelay: '-62s' }}>
-          <Cloud className="w-[17%] min-w-[80px] opacity-85" fill="#ffffff" />
+          <Cloud className="w-[15%] opacity-85" fill="#ffffff" />
         </div>
-        <div className="sky-drift absolute inset-x-0 top-[4%]" style={{ animationDuration: '120s', animationDelay: '-95s' }}>
-          <Cloud className="w-[13%] min-w-[64px] opacity-70" fill="#f4fbff" />
+        <div className="sky-drift absolute inset-x-0 top-[15%]" style={{ animationDuration: '120s', animationDelay: '-95s' }}>
+          <Cloud className="w-[12%] opacity-70" fill="#f4fbff" />
         </div>
 
         {/* A few birds crossing now and then */}
@@ -96,7 +96,7 @@ export const SkyBackdrop: React.FC<{ mode: SkyMode }> = ({ mode }) => {
         </div>
 
         {/* Hills */}
-        <svg className="absolute inset-x-0 bottom-0 h-[34%] w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+        <svg className="absolute inset-x-0 bottom-0 h-[47%] w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 70 C 60 40, 110 50, 160 62 S 260 40, 320 55 S 380 60, 400 50 L400 120 L0 120 Z" fill="#8fcf9a" opacity="0.9" />
           <path d="M0 92 C 70 70, 140 86, 210 80 S 330 70, 400 84 L400 120 L0 120 Z" fill="#5fae6e" />
         </svg>
@@ -129,10 +129,10 @@ export const SkyBackdrop: React.FC<{ mode: SkyMode }> = ({ mode }) => {
         ))}
 
         {/* Shooting star */}
-        <div className="sky-shooting absolute left-[18%] top-[10%] h-[2px] w-[18%] min-w-[70px] rounded-full bg-gradient-to-r from-transparent via-white/70 to-white" />
+        <div className="sky-shooting absolute left-[28%] top-[20%] h-[2px] w-[18%] min-w-[70px] rounded-full bg-gradient-to-r from-transparent via-white/70 to-white" />
 
         {/* Moon */}
-        <div className="sky-moon absolute right-[10%] top-[8%] aspect-square w-[12%] min-w-[54px] max-w-[120px]">
+        <div className="sky-moon absolute left-[64.5%] top-[23.5%] aspect-square w-[11%]">
           <div className="sky-moon-glow absolute -inset-[80%] rounded-full bg-[radial-gradient(circle,rgba(220,228,255,0.35),rgba(220,228,255,0)_62%)]" />
           <div className="absolute inset-0 overflow-hidden rounded-full bg-[radial-gradient(circle_at_35%_32%,#fffef2,#f1ecd0_55%,#d6cfae)] shadow-[0_0_34px_8px_rgba(230,235,255,0.35)]">
             <span className="absolute left-[22%] top-[28%] h-[18%] w-[18%] rounded-full bg-[#d9d2b2] shadow-[inset_1px_1px_2px_rgba(0,0,0,0.15)]" />
@@ -148,7 +148,7 @@ export const SkyBackdrop: React.FC<{ mode: SkyMode }> = ({ mode }) => {
         </div>
 
         {/* Hills */}
-        <svg className="absolute inset-x-0 bottom-0 h-[34%] w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+        <svg className="absolute inset-x-0 bottom-0 h-[47%] w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 70 C 60 40, 110 50, 160 62 S 260 40, 320 55 S 380 60, 400 50 L400 120 L0 120 Z" fill="#1c3550" opacity="0.95" />
           <path d="M0 92 C 70 70, 140 86, 210 80 S 330 70, 400 84 L400 120 L0 120 Z" fill="#10233a" />
         </svg>

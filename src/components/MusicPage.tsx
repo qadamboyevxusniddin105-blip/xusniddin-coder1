@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Moon, Pause, Play, RotateCcw, SkipBack, SkipForward, Sun } from 'lucide-react';
 import { SkyBackdrop, SkyMode, skyModeNow } from './SkyBackdrop';
+import { FACE_SHARE, HUB_SHARE, MAX_SPEED, Speedometer, SpeedometerApi } from './Speedometer';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MusicSettings,
@@ -34,7 +35,16 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 /** Signed distance in cards from the front, wrapped to [-n/2, n/2). */
 const wrapCards = (d: number, n: number) => ((((d + n / 2) % n) + n) % n) - n / 2;
 
-const cardSize = (w: number, h: number) => clamp(Math.min(w * 0.46, h * 0.52), 110, 260);
+/** Covers are exactly as wide as the hub of the speedometer. */
+const cardSize = (w: number) => w * HUB_SHARE;
+/** Distance between neighbouring covers, in cover widths: the next one peeks out behind the hub */
+const SPACING = 0.92;
+
+/** What the needle shows: a playing song drives from 60 to 220 km/h, start to end. */
+const DRIVE_FROM = 60;
+const DRIVE_TO = 220;
+/** km/h for every card per second that the covers spin */
+const SPIN_KMH = 24;
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -330,72 +340,80 @@ export const MusicPage: React.FC<Props> = ({ isDark }) => {
         ) : null}
       </div>
 
-      <MusicStage
-        key={`s-${runId}`}
-        songs={songs}
-        failed={loadError && songs === null}
-        onRetry={() => setRetryKey((k) => k + 1)}
-        isDark={isDark}
-        onLoaded={() => setLoaded(true)}
-        onFront={setFront}
-        apiRef={stageApi}
-        playing={wantPlay && status === 'playing'}
-        holdAutoAdvance={wantPlay}
-        onTogglePlay={togglePlay}
-        sky={sky}
-        onSkyChange={setSky}
-      />
-
-      <audio
-        ref={audioRef}
-        preload="none"
-        onPlaying={() => {
-          if (audioRef.current?.src === SILENT_WAV) return;
-          skips.current = 0;
-          setStatus('playing');
-        }}
-        onPause={() => setStatus((s) => (s === 'playing' ? 'paused' : s))}
-        onWaiting={() => wantPlayRef.current && setStatus('loading')}
-        onEnded={() => audioRef.current?.src !== SILENT_WAV && onEnded()}
-        onTimeUpdate={(e) => setTime({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })}
-        onLoadedMetadata={(e) => setTime({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })}
-        onError={() => {
-          const a = audioRef.current;
-          if (!a || !a.src || a.src === SILENT_WAV || !wantPlayRef.current) return;
-          loadedId.current = null;
-          setStatus('unavailable');
-          setWantPlay(false);
-        }}
-      />
-
-      {loaded && front && (
-        <NowPlaying
-          song={front}
-          status={status}
-          wantPlay={wantPlay}
-          isPreview={isPreview}
-          time={time}
+      <div className="lg:grid lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] lg:items-center lg:gap-16">
+        <MusicStage
+          key={`s-${runId}`}
+          songs={songs}
+          failed={loadError && songs === null}
+          onRetry={() => setRetryKey((k) => k + 1)}
           isDark={isDark}
-          onToggle={togglePlay}
-          onPrev={prev}
-          onNext={next}
-          onSeek={(t) => {
+          onLoaded={() => setLoaded(true)}
+          onFront={setFront}
+          apiRef={stageApi}
+          playing={wantPlay && status === 'playing'}
+          played={time.dur > 0 ? clamp(time.cur / time.dur, 0, 1) : 0}
+          holdAutoAdvance={wantPlay}
+          onTogglePlay={togglePlay}
+          sky={sky}
+          onSkyChange={setSky}
+        />
+
+        <audio
+          ref={audioRef}
+          preload="none"
+          onPlaying={() => {
+            if (audioRef.current?.src === SILENT_WAV) return;
+            skips.current = 0;
+            setStatus('playing');
+          }}
+          onPause={() => setStatus((s) => (s === 'playing' ? 'paused' : s))}
+          onWaiting={() => wantPlayRef.current && setStatus('loading')}
+          onEnded={() => audioRef.current?.src !== SILENT_WAV && onEnded()}
+          onTimeUpdate={(e) => setTime({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })}
+          onLoadedMetadata={(e) => setTime({ cur: e.currentTarget.currentTime, dur: e.currentTarget.duration || 0 })}
+          onError={() => {
             const a = audioRef.current;
-            if (a && Number.isFinite(t)) a.currentTime = t;
+            if (!a || !a.src || a.src === SILENT_WAV || !wantPlayRef.current) return;
+            loadedId.current = null;
+            setStatus('unavailable');
+            setWantPlay(false);
           }}
         />
-      )}
 
-      {/* Description + stats */}
-      <div className="mt-6 sm:mt-8 grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end">
-        <p className={`max-w-xl text-sm sm:text-base leading-relaxed ${muted}`}>
-          <span className={isDark ? 'text-zinc-100' : 'text-[#111111]'}>Songs I play on repeat.</span>{' '}
-          {settings.subtitle}
-        </p>
-        <dl className="flex gap-10">
-          <Stat value={songs?.length ?? 0} label="Songs" isDark={isDark} />
-          <Stat value={artists} label="Artists" isDark={isDark} />
-        </dl>
+        {/* Keeps its height while the songs load, so nothing below jumps */}
+        <div>
+          <div className="mt-5 min-h-[182px] sm:mt-7 lg:mt-0">
+            {loaded && front && (
+              <NowPlaying
+                song={front}
+                status={status}
+                wantPlay={wantPlay}
+                isPreview={isPreview}
+                time={time}
+                isDark={isDark}
+                onToggle={togglePlay}
+                onPrev={prev}
+                onNext={next}
+                onSeek={(t) => {
+                  const a = audioRef.current;
+                  if (a && Number.isFinite(t)) a.currentTime = t;
+                }}
+              />
+            )}
+          </div>
+
+          {/* Description + stats */}
+          <div className="mt-8 grid gap-6 sm:grid-cols-[1fr_auto] sm:items-end lg:mt-12 lg:grid-cols-1">
+            <p className={`max-w-xl text-sm sm:text-base leading-relaxed ${muted}`}>
+              <span className={isDark ? 'text-zinc-100' : 'text-[#111111]'}>Songs I play on repeat.</span>{' '}
+              {settings.subtitle}
+            </p>
+            <dl className="flex gap-10">
+              <Stat value={songs?.length ?? 0} label="Songs" isDark={isDark} />
+              <Stat value={artists} label="Artists" isDark={isDark} />
+            </dl>
+          </div>
+        </div>
       </div>
 
       {/* Plain list for screen readers and search engines */}
@@ -437,62 +455,15 @@ const NowPlaying: React.FC<NowPlayingProps> = ({
   const timeCls = `shrink-0 font-mono-code text-[11px] tabular-nums ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`;
 
   return (
-    <div
-      className={`mt-4 rounded-2xl border p-3 sm:p-4 ${
-        isDark ? 'border-zinc-800 bg-zinc-900/80' : 'border-zinc-200 bg-white/80'
-      } backdrop-blur`}
-      aria-label="Player"
-    >
-      {/* Song + controls */}
-      <div className="flex items-center gap-2.5 sm:gap-4">
-        <img src={song.cover} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover sm:h-14 sm:w-14" />
-        <div className="min-w-0 flex-1">
-          <p className={`truncate text-sm font-semibold sm:text-base ${isDark ? 'text-white' : 'text-[#111111]'}`}>{song.title}</p>
-          <p className={`truncate text-xs sm:text-sm ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
-            {song.artist}
-            {note && <span className={status === 'unavailable' ? 'text-amber-500' : ''}> · {note}</span>}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-          <button type="button" onClick={onPrev} aria-label="Previous song" className={`rounded-full p-1.5 cursor-pointer sm:p-2 ${ghost}`}>
-            <SkipBack className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label={wantPlay ? 'Pause' : 'Play'}
-            className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full cursor-pointer transition-transform active:scale-95 ${
-              isDark ? 'bg-[#E2F16D] text-[#111111]' : 'bg-[#111111] text-white'
-            }`}
-          >
-            {loading ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : wantPlay ? (
-              <Pause className="h-5 w-5" fill="currentColor" />
-            ) : (
-              <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
-            )}
-          </button>
-          <button type="button" onClick={onNext} aria-label="Next song" className={`rounded-full p-1.5 cursor-pointer sm:p-2 ${ghost}`}>
-            <SkipForward className="h-5 w-5" />
-          </button>
-          {song.url && (
-            <a
-              href={song.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open full song"
-              title="Open full song"
-              className={`hidden rounded-full p-2 sm:block ${ghost}`}
-            >
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          )}
-        </div>
-      </div>
+    <div role="group" className="mx-auto max-w-[440px] text-center lg:mx-0 lg:text-left" aria-label="Player">
+      <p className={`truncate text-xl font-semibold tracking-tight sm:text-2xl ${isDark ? 'text-white' : 'text-[#111111]'}`}>{song.title}</p>
+      {/* A long artist name gives way, the note never does */}
+      <p className={`mt-1 flex justify-center text-sm sm:text-base lg:justify-start ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+        <span className="truncate">{song.artist}</span>
+        {note && <span className={`shrink-0 whitespace-pre ${status === 'unavailable' ? 'text-amber-500' : ''}`}> · {note}</span>}
+      </p>
 
-      {/* Progress: its own full-width row so nothing overlaps on phones */}
-      <div className="mt-3 flex items-center gap-3">
+      <div className="mt-4 flex items-center gap-3">
         <span className={timeCls}>{formatTime(time.cur)}</span>
         <input
           type="range"
@@ -509,6 +480,43 @@ const NowPlaying: React.FC<NowPlayingProps> = ({
           }}
         />
         <span className={timeCls}>{formatTime(time.dur)}</span>
+      </div>
+
+      <div className="relative mt-3 flex items-center justify-center gap-4 lg:justify-start">
+        <button type="button" onClick={onPrev} aria-label="Previous song" className={`rounded-full p-3 cursor-pointer ${ghost}`}>
+          <SkipBack className="h-6 w-6" />
+        </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={wantPlay ? 'Pause' : 'Play'}
+          className={`flex h-16 w-16 items-center justify-center rounded-full cursor-pointer transition-transform active:scale-95 ${
+            isDark ? 'bg-[#E2F16D] text-[#111111]' : 'bg-[#111111] text-white'
+          }`}
+        >
+          {loading ? (
+            <Loader2 className="h-6 w-6 animate-spin" />
+          ) : wantPlay ? (
+            <Pause className="h-6 w-6" fill="currentColor" />
+          ) : (
+            <Play className="ml-0.5 h-6 w-6" fill="currentColor" />
+          )}
+        </button>
+        <button type="button" onClick={onNext} aria-label="Next song" className={`rounded-full p-3 cursor-pointer ${ghost}`}>
+          <SkipForward className="h-6 w-6" />
+        </button>
+        {song.url && (
+          <a
+            href={song.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open full song"
+            title="Open full song"
+            className={`absolute right-0 hidden rounded-full p-3 sm:block ${ghost}`}
+          >
+            <ExternalLink className="h-5 w-5" />
+          </a>
+        )}
       </div>
     </div>
   );
@@ -601,6 +609,8 @@ interface StageProps {
   onFront: (song: Song | null) => void;
   apiRef: React.MutableRefObject<StageApi | null>;
   playing: boolean;
+  /** How much of the song has played, 0..1 */
+  played: number;
   /** Don't move to the next card on its own (music is playing) */
   holdAutoAdvance: boolean;
   onTogglePlay: () => void;
@@ -611,7 +621,7 @@ interface StageProps {
 type Phase = 'loading' | 'intro' | 'ready';
 
 const MusicStage: React.FC<StageProps> = ({
-  songs, failed, onRetry, isDark, onLoaded, onFront, apiRef, playing, holdAutoAdvance, onTogglePlay, sky, onSkyChange,
+  songs, failed, onRetry, isDark, onLoaded, onFront, apiRef, playing, played, holdAutoAdvance, onTogglePlay, sky, onSkyChange,
 }) => {
   const [frontCard, setFrontCard] = useState(-1);
   const holdRef = useRef(holdAutoAdvance);
@@ -623,7 +633,10 @@ const MusicStage: React.FC<StageProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const bgRef = useRef<HTMLDivElement>(null);
-  const hintRef = useRef<HTMLDivElement>(null);
+  const gauge = useRef<SpeedometerApi>(null);
+  const speed = useRef({ now: 0, vel: 0 });
+  const drive = useRef(0);
+  drive.current = playing ? lerp(DRIVE_FROM, DRIVE_TO, played) : 0;
 
   // Cards shown on the ring (songs repeated when there are only a few)
   const ring = useMemo(() => {
@@ -646,6 +659,11 @@ const MusicStage: React.FC<StageProps> = ({
       const timeP = reduce ? 1 : clamp((now - start) / LOADER_MIN_MS, 0, 1);
       const p = Math.min(timeP, finished ? 1 : imgP * 0.99);
       setProgress(p * 100);
+      // The needle climbs with the loading, then drops back as the covers arrive
+      if (!reduce) {
+        speed.current = { now: p * MAX_SPEED, vel: 0 };
+        gauge.current?.setSpeed(speed.current.now);
+      }
       if (p >= 1) {
         setPhase(reduce ? 'ready' : 'intro');
         onLoaded();
@@ -686,15 +704,15 @@ const MusicStage: React.FC<StageProps> = ({
     let frontIdx = -1;
     let introDone = false;
     let lastSig = '';
+    let lastRot = motion.current.rot;
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const w = stage.clientWidth;
       const h = stage.clientHeight;
-      const cw = cardSize(w, h);
-      const ch = cw * 1.08;
-      const radius = (cw * 1.06) / Math.sin(STEP_V);
+      const cw = cardSize(w);
+      const radius = (cw * SPACING) / Math.sin(STEP_V);
       const rr = Math.min(w, h) * 0.62;
 
       const elapsed = reduce ? Infinity : now - introStart;
@@ -706,6 +724,7 @@ const MusicStage: React.FC<StageProps> = ({
       }
 
       const m = motion.current;
+      const rotBefore = lastRot;
       if (morph < 1) {
         // spin quickly while the ring rises, slowing to a stop
         m.rot += dt * lerp(3, 0.4, morph);
@@ -731,14 +750,29 @@ const MusicStage: React.FC<StageProps> = ({
         }
       }
 
-      // Backdrop fade-in and hint: only touch the DOM while they change
+      // Needle: the song's speed plus the push from spinning covers, on a soft spring
+      lastRot = m.rot;
+      const s = speed.current;
+      const spin = reduce || dt === 0 ? 0 : (Math.abs(m.rot - rotBefore) / dt) * SPIN_KMH;
+      const sway = drive.current && !reduce ? 2.5 * Math.sin(now / 700) + 1.5 * Math.sin(now / 310) : 0;
+      const goal = clamp(drive.current + spin + sway, 0, MAX_SPEED);
+      if (s.now !== goal || s.vel !== 0) {
+        s.vel += ((goal - s.now) * 42 - s.vel * 9.5) * dt;
+        s.now += s.vel * dt;
+        if (reduce || (Math.abs(goal - s.now) < 0.05 && Math.abs(s.vel) < 0.5)) {
+          s.now = goal;
+          s.vel = 0;
+        }
+        gauge.current?.setSpeed(s.now);
+      }
+
+      // Backdrop fade-in: only touch the DOM while they change
       if (!introDone) {
         if (bgRef.current) {
           const bgT = clamp((elapsed - RISE_MS * 0.4) / 700, 0, 1);
           bgRef.current.style.opacity = String(bgT);
           bgRef.current.style.transform = `scale(${lerp(1.08, 1, easeOut(bgT))})`;
         }
-        if (hintRef.current) hintRef.current.style.opacity = morph >= 1 ? '1' : '0';
         if (morph >= 1 && elapsed > RISE_MS * 0.4 + 700) introDone = true;
       }
 
@@ -783,13 +817,12 @@ const MusicStage: React.FC<StageProps> = ({
         const opacity = lerp(1, visible, morph);
 
         el.style.width = `${cw}px`;
-        el.style.height = `${ch}px`;
+        el.style.height = `${cw}px`;
         el.style.marginLeft = `${-cw / 2}px`;
-        el.style.marginTop = `${-ch / 2}px`;
+        el.style.marginTop = `${-cw / 2}px`;
         el.style.transform = `translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotY}rad) rotateZ(${rotZ}rad) scale(${s})`;
         el.style.opacity = String(opacity);
         el.style.visibility = opacity < 0.01 ? 'hidden' : 'visible';
-        el.style.pointerEvents = morph >= 1 && Math.abs(d) < 1.5 ? 'auto' : 'none';
       }
       raf = requestAnimationFrame(frame);
     };
@@ -798,10 +831,7 @@ const MusicStage: React.FC<StageProps> = ({
   }, [phase === 'loading', ring.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drag / swipe to spin
-  const pxPerCard = () => {
-    const stage = stageRef.current;
-    return cardSize(stage?.clientWidth ?? 300, stage?.clientHeight ?? 400) * 1.06;
-  };
+  const pxPerCard = () => cardSize(stageRef.current?.clientWidth || 320) * SPACING;
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (phase !== 'ready') return;
@@ -850,21 +880,23 @@ const MusicStage: React.FC<StageProps> = ({
 
   useEffect(() => () => onFrontRef.current(null), []);
 
-  const onCardClick = (index: number) => {
-    if (motion.current.moved > 6) return; // it was a drag
-    const d = wrapCards(index - motion.current.rot, ring.length);
-    if (Math.abs(d) > 0.5) {
-      spinBy(Math.round(d));
-      return;
-    }
-    onTogglePlay();
+  // Told apart by position: with the pointer captured for dragging, a mouse click always
+  // lands on the stage itself and never on a cover
+  const onStageClick = (e: React.MouseEvent) => {
+    if (phase !== 'ready' || motion.current.moved > 6) return; // it was a drag
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width - 0.5;
+    const y = (e.clientY - box.top) / box.height - 0.5;
+    const r = Math.hypot(x, y);
+    if (r <= HUB_SHARE / 2) onTogglePlay();
+    else if (r <= FACE_SHARE / 2 && Math.abs(x) > Math.abs(y)) spinBy(Math.sign(x));
   };
 
   const showStage = phase !== 'loading';
   const empty = songs !== null && songs.length === 0;
 
   return (
-    <div className="relative">
+    <div className="relative mx-auto w-full max-w-[600px]">
       {/* Loader sits on the page itself, above where the stage appears */}
       {!showStage && !failed && (
         <div className="absolute right-0 -top-[76px] sm:-top-[84px] z-10">
@@ -882,6 +914,7 @@ const MusicStage: React.FC<StageProps> = ({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onClick={onStageClick}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') spinBy(1);
           if (e.key === 'ArrowLeft') spinBy(-1);
@@ -890,17 +923,19 @@ const MusicStage: React.FC<StageProps> = ({
             onTogglePlay();
           }
         }}
-        className="relative aspect-[4/5] sm:aspect-[16/9] w-full overflow-hidden rounded-3xl sm:rounded-[36px] select-none touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-grab active:cursor-grabbing"
-        style={{ perspective: '900px' }}
+        className="speedo group relative aspect-square w-full rounded-full select-none touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-grab active:cursor-grabbing"
       >
-        <div ref={bgRef} className="absolute inset-0" style={{ opacity: failed && !showStage ? 1 : 0 }}>
-          <SkyBackdrop mode={sky} />
+        <div className="speedo-face absolute inset-[2.5%] overflow-hidden rounded-full">
+          <div ref={bgRef} className="absolute inset-0" style={{ opacity: failed && !showStage ? 1 : 0 }}>
+            <SkyBackdrop mode={sky} />
+          </div>
         </div>
+        <Speedometer apiRef={gauge} />
 
         {/* Songs could not be loaded (offline, or the database is busy): say so inside the stage */}
         {failed && !showStage && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center p-6" role="alert">
-            <div className="max-w-xs rounded-2xl bg-black/45 px-6 py-5 text-center text-white ring-1 ring-white/25">
+          <div className="absolute inset-[18%] z-20" role="alert">
+            <div className="flex h-full w-full flex-col items-center justify-center rounded-full bg-[#0b1020]/95 px-[9%] text-center text-white ring-1 ring-white/25">
               <p className="text-sm font-semibold">Songs are taking a break</p>
               <p className="mt-1.5 text-xs leading-relaxed text-white/80">
                 The music list couldn't load right now. Please try again in a little while.
@@ -917,6 +952,7 @@ const MusicStage: React.FC<StageProps> = ({
           </div>
         )}
 
+        {/* The corners outside the round dial are free: the sky switch lives in one */}
         {showStage && (
           <button
             type="button"
@@ -924,7 +960,9 @@ const MusicStage: React.FC<StageProps> = ({
             onClick={() => onSkyChange(sky === 'day' ? 'night' : 'day')}
             aria-label={sky === 'day' ? 'Switch to night sky' : 'Switch to day sky'}
             title={sky === 'day' ? 'Night' : 'Day'}
-            className="absolute left-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white ring-1 ring-white/30 cursor-pointer transition-transform hover:scale-110 active:scale-95 sm:left-4 sm:top-4"
+            className={`absolute left-0 top-0 z-20 flex h-10 w-10 items-center justify-center rounded-full border cursor-pointer transition-transform hover:scale-110 active:scale-95 sm:left-4 sm:top-4 ${
+              isDark ? 'border-zinc-700 bg-zinc-900 text-white' : 'border-zinc-300 bg-white text-[#111111]'
+            }`}
           >
             {sky === 'day' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           </button>
@@ -936,7 +974,8 @@ const MusicStage: React.FC<StageProps> = ({
           </div>
         )}
 
-        <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d' }}>
+        {/* Covers slide behind the hub, inside the inner circle of the dial */}
+        <div className="absolute inset-[18%] overflow-hidden rounded-full pointer-events-none" style={{ perspective: '900px' }}>
           {showStage &&
             ring.map((song, i) => (
               <div
@@ -944,22 +983,12 @@ const MusicStage: React.FC<StageProps> = ({
                 ref={(el) => {
                   cardRefs.current[i] = el;
                 }}
-                onClick={() => onCardClick(i)}
                 className="absolute left-1/2 top-1/2 will-change-transform"
                 style={{ backfaceVisibility: 'hidden', transformStyle: 'preserve-3d', opacity: 0 }}
               >
                 <SongCard song={song} front={i === frontCard} playing={playing && i === frontCard} />
               </div>
             ))}
-        </div>
-
-        <div
-          ref={hintRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-3 text-center font-mono-code text-[10px] uppercase tracking-[0.3em] text-white/80 transition-opacity duration-700 [text-shadow:0_1px_3px_rgba(0,0,0,0.35)]"
-          style={{ opacity: 0 }}
-        >
-          ← drag to spin →
         </div>
       </div>
     </div>
@@ -969,7 +998,7 @@ const MusicStage: React.FC<StageProps> = ({
 const SongCard: React.FC<{ song: Song; front: boolean; playing: boolean }> = ({ song, front, playing }) => {
   const [broken, setBroken] = useState(false);
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-2xl bg-zinc-800 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/40">
+    <div className="relative h-full w-full overflow-hidden rounded-full bg-zinc-800">
       {broken ? (
         <div className="absolute inset-0 bg-gradient-to-br from-sky-400 via-indigo-400 to-fuchsia-400" />
       ) : (
@@ -985,7 +1014,7 @@ const SongCard: React.FC<{ song: Song; front: boolean; playing: boolean }> = ({ 
         <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
           <div
             className={`flex h-14 w-14 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm ring-1 ring-white/40 transition-opacity duration-300 ${
-              playing ? 'opacity-0 hover:opacity-100' : 'opacity-100'
+              playing ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
             }`}
           >
             {playing ? <Pause className="h-6 w-6" fill="currentColor" /> : <Play className="ml-1 h-6 w-6" fill="currentColor" />}
@@ -993,16 +1022,12 @@ const SongCard: React.FC<{ song: Song; front: boolean; playing: boolean }> = ({ 
         </div>
       )}
       {playing && (
-        <div className="absolute right-2.5 top-2.5 flex h-4 items-end gap-[3px]" aria-hidden="true">
+        <div className="absolute inset-x-0 bottom-[9%] flex h-4 items-end justify-center gap-[3px]" aria-hidden="true">
           {[0, 1, 2].map((b) => (
             <span key={b} className="music-eq-bar w-[3px] rounded-full bg-white" style={{ animationDelay: `${b * 0.18}s` }} />
           ))}
         </div>
       )}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/40 to-transparent px-3 pb-2.5 pt-8">
-        <p className="truncate text-[13px] font-semibold leading-tight text-white">{song.title}</p>
-        <p className="truncate text-[11px] leading-tight text-white/75">{song.artist}</p>
-      </div>
     </div>
   );
 };
