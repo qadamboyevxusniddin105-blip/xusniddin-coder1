@@ -23,8 +23,10 @@ const RISE_MS = 900;
 const MORPH_MS = 1500;
 const FRICTION = 3.2; // velocity decay per second
 const AUTO_ADVANCE_MS = 3200; // idle time before moving to the next card
-/** Angle between neighbouring cards on the (concave) carousel. */
-const STEP_V = (28 * Math.PI) / 180;
+/** Angle between neighbouring cards on the wheel. */
+const STEP = (17 * Math.PI) / 180;
+/** Cards further from the front than this are always outside the stage. */
+const MAX_VISIBLE = 5;
 const SCRAMBLE = 'abcdefghijklmnopqrstuvwxyz';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -34,7 +36,17 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 /** Signed distance in cards from the front, wrapped to [-n/2, n/2). */
 const wrapCards = (d: number, n: number) => ((((d + n / 2) % n) + n) % n) - n / 2;
 
-const cardSize = (w: number, h: number) => clamp(Math.min(w * 0.46, h * 0.52), 110, 260);
+/**
+ * The covers sit upright on the rim of a big wheel whose top shows in the stage, so each
+ * neighbour leans a little more, like the numbers on a speedometer.
+ */
+function wheelOf(w: number, h: number) {
+  const cw = clamp(Math.min(w * 0.46, h * 0.52), 110, 260);
+  const ch = cw * 1.08;
+  // Bottom corners of neighbouring cards almost touch
+  const radius = (cw * 1.03) / 2 / Math.tan(STEP / 2) + ch / 2;
+  return { cw, ch, radius, axisY: h * 0.47 + radius };
+}
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -671,7 +683,7 @@ const MusicStage: React.FC<StageProps> = ({
     moved: 0,
   });
 
-  // Animation loop: flat ring rising from below -> concave carousel seen from inside
+  // Animation loop: a small ring of all covers rises from below, then we zoom in on its top
   useEffect(() => {
     if (phase === 'loading' || ring.length === 0) return;
     const stage = stageRef.current;
@@ -692,9 +704,7 @@ const MusicStage: React.FC<StageProps> = ({
       last = now;
       const w = stage.clientWidth;
       const h = stage.clientHeight;
-      const cw = cardSize(w, h);
-      const ch = cw * 1.08;
-      const radius = (cw * 1.06) / Math.sin(STEP_V);
+      const { cw, ch, radius, axisY } = wheelOf(w, h);
       const rr = Math.min(w, h) * 0.62;
 
       const elapsed = reduce ? Infinity : now - introStart;
@@ -759,37 +769,27 @@ const MusicStage: React.FC<StageProps> = ({
       }
       lastSig = sig;
 
-      const ringY = lerp(h * 0.95 + rr, h * 0.5 + rr * 0.55, rise);
+      // Between the small ring and the big wheel only the size changes, so it reads as a zoom
+      const size = Math.pow(radius / rr, morph) * rr;
+      const grown = (size - rr) / (radius - rr);
+      const step = lerp(ringStep, STEP, grown);
+      const centreY = lerp(lerp(h * 0.95 + rr, h * 0.5 + rr * 0.55, rise), axisY, grown);
+      const scale = lerp(0.42, 1, grown);
       for (let i = 0; i < n; i++) {
         const el = cardRefs.current[i];
         if (!el) continue;
         const d = wrapCards(i - m.rot, n);
-        // Ring: a flat wheel, cards pointing outwards
-        const aR = d * ringStep;
-        const rx = rr * Math.sin(aR);
-        const ry = ringY - rr * Math.cos(aR) - h / 2;
-        // Carousel: cards on the inside of a cylinder, camera at its centre
-        const aC = d * STEP_V;
-        const cx = radius * Math.sin(aC);
-        const cz = radius * (1 - Math.cos(aC));
-        const visible = clamp((1.35 - Math.abs(aC)) / 0.35, 0, 1);
-
-        const x = lerp(rx, cx, morph);
-        const y = lerp(ry, 0, morph);
-        const z = lerp(0, cz, morph);
-        const rotZ = lerp(aR, 0, morph);
-        const rotY = lerp(0, -aC, morph);
-        const s = lerp(0.42, 1, morph);
-        const opacity = lerp(1, visible, morph);
-
+        const angle = d * step;
+        const hidden = Math.abs(angle) > Math.PI || (morph >= 1 && Math.abs(d) > MAX_VISIBLE);
+        el.style.visibility = hidden ? 'hidden' : 'visible';
+        if (hidden) continue;
+        const x = size * Math.sin(angle);
+        const y = centreY - size * Math.cos(angle) - h / 2;
         el.style.width = `${cw}px`;
         el.style.height = `${ch}px`;
         el.style.marginLeft = `${-cw / 2}px`;
         el.style.marginTop = `${-ch / 2}px`;
-        el.style.transform = `translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotY}rad) rotateZ(${rotZ}rad) scale(${s})`;
-        el.style.opacity = String(opacity);
-        el.style.visibility = opacity < 0.01 ? 'hidden' : 'visible';
-        el.style.pointerEvents = morph >= 1 && Math.abs(d) < 1.5 ? 'auto' : 'none';
+        el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) scale(${scale})`;
       }
       raf = requestAnimationFrame(frame);
     };
@@ -798,9 +798,9 @@ const MusicStage: React.FC<StageProps> = ({
   }, [phase === 'loading', ring.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drag / swipe to spin
-  const pxPerCard = () => {
+  const wheelNow = () => {
     const stage = stageRef.current;
-    return cardSize(stage?.clientWidth ?? 300, stage?.clientHeight ?? 400) * 1.06;
+    return wheelOf(stage?.clientWidth || 300, stage?.clientHeight || 400);
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -818,7 +818,7 @@ const MusicStage: React.FC<StageProps> = ({
     if (!m.dragging) return;
     const now = performance.now();
     const dx = e.clientX - m.lastX;
-    const dCards = -dx / pxPerCard();
+    const dCards = -dx / (wheelNow().radius * STEP);
     m.rot += dCards;
     m.moved += Math.abs(dx);
     const dt = Math.max(1, now - m.lastT) / 1000;
@@ -850,14 +850,19 @@ const MusicStage: React.FC<StageProps> = ({
 
   useEffect(() => () => onFrontRef.current(null), []);
 
-  const onCardClick = (index: number) => {
-    if (motion.current.moved > 6) return; // it was a drag
-    const d = wrapCards(index - motion.current.rot, ring.length);
-    if (Math.abs(d) > 0.5) {
-      spinBy(Math.round(d));
-      return;
-    }
-    onTogglePlay();
+  // Finds the card by its place on the wheel: with the pointer captured for dragging, a mouse
+  // click always lands on the stage itself and never on a card
+  const onStageClick = (e: React.MouseEvent) => {
+    const m = motion.current;
+    if (phase !== 'ready' || ring.length === 0 || m.moved > 6) return; // it was a drag
+    const box = e.currentTarget.getBoundingClientRect();
+    const { ch, radius, axisY } = wheelNow();
+    const x = e.clientX - box.left - box.width / 2;
+    const up = axisY - (e.clientY - box.top);
+    if (Math.abs(Math.hypot(x, up) - radius) > ch / 2) return;
+    const cards = Math.round(m.rot + Math.atan2(x, up) / STEP) - Math.round(m.target ?? m.rot);
+    if (cards !== 0) spinBy(cards);
+    else onTogglePlay();
   };
 
   const showStage = phase !== 'loading';
@@ -882,6 +887,7 @@ const MusicStage: React.FC<StageProps> = ({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onClick={onStageClick}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') spinBy(1);
           if (e.key === 'ArrowLeft') spinBy(-1);
@@ -891,7 +897,6 @@ const MusicStage: React.FC<StageProps> = ({
           }
         }}
         className="relative aspect-[4/5] sm:aspect-[16/9] w-full overflow-hidden rounded-3xl sm:rounded-[36px] select-none touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-grab active:cursor-grabbing"
-        style={{ perspective: '900px' }}
       >
         <div ref={bgRef} className="absolute inset-0" style={{ opacity: failed && !showStage ? 1 : 0 }}>
           <SkyBackdrop mode={sky} />
@@ -936,7 +941,7 @@ const MusicStage: React.FC<StageProps> = ({
           </div>
         )}
 
-        <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d' }}>
+        <div className="absolute inset-0">
           {showStage &&
             ring.map((song, i) => (
               <div
@@ -944,9 +949,8 @@ const MusicStage: React.FC<StageProps> = ({
                 ref={(el) => {
                   cardRefs.current[i] = el;
                 }}
-                onClick={() => onCardClick(i)}
                 className="absolute left-1/2 top-1/2 will-change-transform"
-                style={{ backfaceVisibility: 'hidden', transformStyle: 'preserve-3d', opacity: 0 }}
+                style={{ visibility: 'hidden' }}
               >
                 <SongCard song={song} front={i === frontCard} playing={playing && i === frontCard} />
               </div>
