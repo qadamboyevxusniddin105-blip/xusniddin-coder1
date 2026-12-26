@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X } from 'lucide-react';
+import { Volume2, VolumeX, X } from 'lucide-react';
 import { createFireworks, SHOW_END, yearLayout, type FireworksShow } from '../lib/fireworks';
-import { getNewYear, isShowDue, markSeen } from '../lib/newYear';
+import { playSound, setMuted, startSound, stopSound, unlockSound, type SoundState } from '../lib/fireworksSound';
+import { getNewYear, isShowDue, isShowNear, markSeen } from '../lib/newYear';
 
 /** Seconds of empty night sky before the rockets, when the show is not waiting for midnight. */
 const INTRO_S = 3.6;
@@ -25,7 +26,22 @@ export function useNewYearShow() {
     return () => window.clearInterval(timer);
   }, [isOpen]);
 
-  const play = useCallback(() => setIsOpen(true), []);
+  // Browsers allow sound only after a tap, so the last taps before midnight are put to use
+  // (once it is open it handles its own: a second listener would undo its sound button)
+  useEffect(() => {
+    if (isOpen) return;
+    const allow = () => {
+      if (isShowNear(Date.now()) && !reducedMotion()) unlockSound();
+    };
+    const events = ['click', 'touchend', 'keydown'] as const;
+    events.forEach((e) => window.addEventListener(e, allow, { capture: true, passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, allow, { capture: true }));
+  }, [isOpen]);
+
+  const play = useCallback(() => {
+    unlockSound();
+    setIsOpen(true);
+  }, []);
   const close = useCallback(() => {
     markSeen(getNewYear(Date.now()).year);
     setIsOpen(false);
@@ -45,6 +61,7 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [count, setCount] = useState(0);
   const [greeting, setGreeting] = useState(false);
   const [plain, setPlain] = useState(false);
+  const [sound, setSound] = useState<SoundState | null>(null);
   const [layout, setLayout] = useState(() => yearLayout(window.innerWidth, window.innerHeight));
 
   useEffect(() => {
@@ -54,6 +71,8 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     let gone = false;
     const timers: number[] = [];
     const opened = performance.now();
+
+    startSound(setSound);
 
     const start = () => {
       if (gone || show) return;
@@ -67,8 +86,10 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           setGreeting(t > GREETING_AT && t < SHOW_END - 3);
         },
         onEnd: onClose,
+        onSound: playSound,
       });
       if (!show) {
+        setSound(null);
         // No WebGL2: the year in plain letters, for a shorter while
         timers.push(
           window.setTimeout(() => {
@@ -88,6 +109,7 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       gone = true;
       timers.forEach((id) => window.clearTimeout(id));
       show?.destroy();
+      stopSound();
     };
   }, [year, startAt, onClose]);
 
@@ -121,6 +143,7 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       role="dialog"
       aria-modal="true"
       aria-label={`New Year ${year} fireworks`}
+      onClick={sound === 'blocked' ? unlockSound : undefined}
       className="fixed inset-0 z-[120] overflow-hidden bg-[#03050c] text-white outline-none touch-none select-none"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -179,6 +202,23 @@ export const NewYearShow: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           )}
         </AnimatePresence>
       </div>
+
+      {sound && (
+        <button
+          type="button"
+          onClick={() => (sound === 'blocked' ? unlockSound() : setMuted(sound === 'on'))}
+          aria-label={sound === 'on' ? 'Turn the sound off' : 'Turn the sound on'}
+          title={sound === 'on' ? 'Sound off' : 'Sound on'}
+          className={`absolute right-[4.25rem] top-4 sm:right-[5.25rem] sm:top-6 flex h-11 items-center justify-center gap-2 rounded-full transition-colors cursor-pointer ${
+            sound === 'blocked'
+              ? 'bg-[#E2F16D] px-4 text-sm font-semibold text-[#111111]'
+              : 'w-11 bg-white/10 text-white/80 hover:bg-white/20 hover:text-white'
+          }`}
+        >
+          {sound === 'on' ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+          {sound === 'blocked' && 'Tap for sound'}
+        </button>
+      )}
 
       <button
         type="button"

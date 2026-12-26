@@ -4,6 +4,7 @@
  * Time 0 is midnight, when four shells burst into the digits of the year.
  */
 import { createRenderer, PUFF_FLOATS, SPARK_FLOATS } from './fireworksGl';
+import type { SoundKind } from './fireworksSound';
 
 export interface FireworksShow {
   /** Advance and draw by hand (used instead of the built-in loop when `manual`). */
@@ -18,6 +19,8 @@ interface ShowOptions {
   /** Called every frame with the show clock */
   onTime?: (t: number) => void;
   onEnd?: () => void;
+  /** pan: -1 left to 1 right; size: 1 = an ordinary shell; delay in seconds */
+  onSound?: (kind: SoundKind, pan: number, size: number, delay: number) => void;
   manual?: boolean;
 }
 
@@ -233,6 +236,9 @@ export function createFireworks(host: HTMLElement, options: ShowOptions): Firewo
   const flash = (x: number, y: number, size: number, power: number) =>
     add({ x, y, life: 0.16, grav: 0, a: [1, 0.86, 0.66], b: [1, 0.7, 0.4], size, power, trail: 0 });
 
+  const sound = (kind: SoundKind, x: number, size: number, delay = 0) =>
+    options.onSound?.(kind, x / (widthM / 2), size, delay);
+
   /** A direction on a sphere, seen from the front. */
   const onSphere = (): [number, number] => {
     const z = rand(-1, 1);
@@ -243,7 +249,10 @@ export function createFireworks(host: HTMLElement, options: ShowOptions): Firewo
 
   const burst = (x: number, y: number, vy: number, sh: Shell) => {
     const R = sh.radius;
+    // Light first, then sound: the shells are about a hundred metres away
+    const travel = rand(0.24, 0.34);
     if (sh.kind === 'digit') {
+      sound('boom', x, 0.85, travel);
       flash(x, y, 2.6, 7);
       smokeAt(x, y, R * 0.9, 0.5, 9);
       for (const [tx, ty] of points[sh.digit] ?? []) {
@@ -258,6 +267,9 @@ export function createFireworks(host: HTMLElement, options: ShowOptions): Firewo
       return;
     }
 
+    sound('boom', x, sh.kind === 'willow' ? 1.1 : rand(0.75, 1), travel);
+    if (sh.kind === 'strobe') sound('crackle', x, 1.2, travel + 1.25);
+    if (sh.kind === 'willow' || sh.kind === 'palm') sound('crackle', x, 0.5, travel + 0.7);
     flash(x, y, R * 0.055, 11);
     smokeAt(x + rand(-4, 4), y, R * 0.55, 0.75, 9);
     smokeAt(x + rand(-R, R) * 0.4, y + rand(-R, R) * 0.3, R * 0.5, 0.5, 11);
@@ -312,6 +324,7 @@ export function createFireworks(host: HTMLElement, options: ShowOptions): Firewo
 
   const launch = (tx: number, ty: number, shell: Shell, rise = RISE_S) => {
     const x0 = tx * rand(0.72, 0.9) + rand(-5, 5);
+    sound('lift', x0, 1, 0.12);
     add({ kind: Kind.Rocket, x: x0, y: 4, x0, tx, ty, life: rise, a: [1, 0.62, 0.3], b: C.gold, power: 2.6, size: 0.42, trail: 1.1, shed: 70 * detail, shell });
   };
 

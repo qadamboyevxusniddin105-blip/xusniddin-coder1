@@ -17,11 +17,19 @@ export const LEAD_IN_MS = 10_000;
 
 const SEEN_KEY = 'new_year_seen';
 
-/** `?newyear=preview` moves midnight to 15 seconds after the page loads. */
-const previewMidnight =
-  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('newyear') === 'preview'
-    ? Date.now() + 15_000
-    : null;
+/**
+ * `?newyear=preview` moves midnight to 15 seconds after the page loads. It works once:
+ * the address is cleaned, so a reload or a shared link shows the real countdown.
+ */
+function readPreview(): number | null {
+  if (typeof window === 'undefined') return null;
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('newyear') !== 'preview') return null;
+  url.searchParams.delete('newyear');
+  window.history.replaceState(window.history.state, '', url.toString());
+  return Date.now() + 15_000;
+}
+const previewMidnight = readPreview();
 
 export function getNewYear(now: number): NewYear {
   const year = new Date(now).getFullYear();
@@ -59,6 +67,11 @@ function wasSeen(year: number): boolean {
 export function isShowDue(now: number): boolean {
   const { year, midnight } = getNewYear(now);
   return now >= midnight - LEAD_IN_MS && now < midnight + AUTOPLAY_MS && !wasSeen(year);
+}
+
+/** True from an hour before the show: a tap now should allow its sound. */
+export function isShowNear(now: number): boolean {
+  return isShowDue(now + 3_600_000) || isShowDue(now);
 }
 
 export interface TimeLeft {
