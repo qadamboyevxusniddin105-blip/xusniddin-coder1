@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Sparkles } from 'lucide-react';
-import { getNewYear, timeLeft } from '../lib/newYear';
+import { getNewYear, timeLeft, urgenchClock } from '../lib/newYear';
 import { siteNow } from '../lib/siteClock';
 import { WinterScene } from './WinterScene';
 
@@ -60,6 +60,7 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
   const newYear = now === null ? null : getNewYear(now);
   const arrived = newYear?.arrived ?? false;
   const left = newYear && now !== null ? timeLeft(now, newYear.midnight) : null;
+  const clock = now === null ? null : urgenchClock(now);
   const units = [
     { label: 'day', value: left?.days },
     { label: 'hour', value: left?.hours },
@@ -134,8 +135,11 @@ export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({ isDark = fal
                   </div>
                 ))}
               </div>
-              <p className={`mt-8 text-sm sm:text-base text-balance ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
-                Be here at midnight on January 1, Tashkent time, to see the fireworks.
+              <p className={`mt-8 text-sm sm:text-base font-semibold tabular-nums ${isDark ? 'text-white' : 'text-[#111111]'}`}>
+                {clock ? `${clock.time} in Urgench, ${clock.date}` : 'Urgench time'}
+              </p>
+              <p className={`mt-2 text-sm sm:text-base text-balance ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
+                Be here at midnight on January 1, Urgench time, to see the fireworks.
               </p>
             </>
           )}
