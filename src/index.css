@@ -665,3 +665,134 @@ html.dark .ny-card {
   .ws,
   .ws * { animation: none !important; }
 }
+
+/* ---------- Header name: letters fall from the sky ---------- */
+.falling-name {
+  white-space: pre;
+}
+.falling-name > span {
+  position: relative;
+  display: inline-block;
+  transform-origin: 50% 85%;
+  animation: name-fall 1s calc(0.35s + var(--i) * 75ms) both;
+}
+/* The old letter drops out below, then the new one arrives */
+.falling-name-again > span {
+  animation: name-fall-again 1.4s calc(var(--i) * 75ms) both;
+}
+/* Streak of light behind a falling letter */
+.falling-name > span::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 78%;
+  width: 2px;
+  height: 34px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: linear-gradient(to top, #38bdf8, rgba(129, 140, 248, 0));
+  opacity: 0;
+  animation: name-streak 1s calc(0.35s + var(--i) * 75ms) both;
+}
+.falling-name-again > span::before {
+  animation: name-streak 1s calc(0.4s + var(--i) * 75ms) both;
+}
+@keyframes name-fall {
+  0% {
+    transform: translateY(-78px) rotate(var(--tilt)) scale(0.9, 1.25);
+    color: #38bdf8;
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(0) rotate(0deg) scale(0.94, 1.12);
+    color: #38bdf8;
+    animation-timing-function: ease-out;
+  }
+  57% {
+    transform: translateY(1px) scale(1.18, 0.68);
+    animation-timing-function: ease-out;
+  }
+  72% {
+    transform: translateY(-9px) scale(0.96, 1.07);
+    animation-timing-function: ease-in;
+  }
+  85% {
+    transform: translateY(0) scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+  93% {
+    transform: translateY(-2px);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes name-fall-again {
+  0% {
+    transform: none;
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+  }
+  22% {
+    transform: translateY(30px) rotate(calc(var(--tilt) * -1));
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  28.5% {
+    transform: translateY(-78px) rotate(var(--tilt)) scale(0.9, 1.25);
+    color: #38bdf8;
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+  }
+  36% {
+    opacity: 1;
+  }
+  64% {
+    transform: translateY(0) rotate(0deg) scale(0.94, 1.12);
+    color: #38bdf8;
+    animation-timing-function: ease-out;
+  }
+  69% {
+    transform: translateY(1px) scale(1.18, 0.68);
+    animation-timing-function: ease-out;
+  }
+  80% {
+    transform: translateY(-9px) scale(0.96, 1.07);
+    animation-timing-function: ease-in;
+  }
+  89% {
+    transform: translateY(0) scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+  95% {
+    transform: translateY(-2px);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes name-streak {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  42% {
+    opacity: 0.9;
+  }
+  54%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .falling-name > span,
+  .falling-name > span::before {
+    animation: none;
+  }
+}

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X, Sun, Moon, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CoderLogo } from './CoderLogo';
+import { FallingName } from './FallingName';
 
 interface NavbarProps {
   onHomeClick?: () => void;
@@ -108,9 +109,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             variant="badge"
             className="rounded-xl shadow-xs group-hover:scale-105 transition-transform duration-200 ring-1 ring-white/10"
           />
-          <span className={`transition-colors tracking-tight font-bold ${isDark ? 'text-white' : 'text-[#111111]'}`}>
-            xusniddin coder
-          </span>
+          <FallingName
+            text="xusniddin coder"
+            still={hasSolidBackdrop}
+            className={`transition-colors tracking-tight font-bold ${isDark ? 'text-white' : 'text-[#111111]'}`}
+          />
         </motion.button>
 
         {/* Right: Minimalist navigation links on desktop */}
